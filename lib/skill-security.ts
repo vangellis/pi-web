@@ -258,7 +258,7 @@ async function scanSkillVerdict(target: string, bin: string): Promise<SkillSpect
       execFile(bin, ["scan", target, "--no-llm", "--format", "json"], {
         encoding: "utf8",
         maxBuffer: 32 * 1024 * 1024,
-        timeout: 120_000,
+        timeout: 300_000,
       }, (error, output) => {
         if (error) {
           (error as Error & { stdout?: string }).stdout = output;
