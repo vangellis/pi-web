@@ -58,6 +58,7 @@ export interface ToolSettingsResponse {
 }
 
 export interface SkillSearchResult {
+  id: string;
   package: string;
   installs: string;
   url: string;
