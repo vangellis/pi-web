@@ -52,6 +52,15 @@ import type { Translate } from "@/lib/i18n/types";
 import { readJsonOrThrow } from "@/lib/fetch-json";
 import { errorMessage } from "@/lib/errors";
 
+export type SkillSecurityTone = "green" | "yellow" | "red";
+
+export function skillSecurityFindingTone(severity?: string): SkillSecurityTone {
+  const value = severity?.toUpperCase();
+  if (value === "HIGH" || value === "CRITICAL") return "red";
+  if (value === "MEDIUM") return "yellow";
+  return "green";
+}
+
 type SkillScope = "global" | "project" | "path";
 function sourceLabel(skill: Skill): SkillScope {
   const src = skill.sourceInfo?.source;
@@ -344,6 +353,47 @@ function SkillDetail({
           {updateError && (
             <span style={{ fontSize: 12, color: "var(--danger)" }}>{updateError}</span>
           )}
+        </ConfigField>
+      )}
+
+      {skill.security && (
+        <ConfigField label="Security">
+          <div className="skill-security">
+            <div className="skill-security-summary">
+              <span className={`skill-security-state is-${skill.security.state}`}>
+                {skill.security.state}
+              </span>
+              {typeof skill.security.score === "number" && (
+                <span className="skill-security-meta">
+                  score {skill.security.score}
+                  {skill.security.recommendation ? ` · ${skill.security.recommendation}` : ""}
+                </span>
+              )}
+            </div>
+            {skill.security.reason && (
+              <span className="skill-security-reason">{skill.security.reason}</span>
+            )}
+            {skill.security.findings.length > 0 && (
+              <ul className="skill-security-findings">
+                {skill.security.findings.map((finding, index) => (
+                  <li
+                    key={`${finding.id ?? "finding"}-${index}`}
+                    className={`skill-security-finding is-${skillSecurityFindingTone(finding.severity)}`}
+                  >
+                    <span className="skill-security-severity">{finding.severity ?? "?"}</span>
+                    <span className="skill-security-finding-text">
+                      {[finding.id, finding.category ?? finding.pattern].filter(Boolean).join(" ")}
+                    </span>
+                    {finding.file && (
+                      <span className="skill-security-location">
+                        {finding.file}{finding.line ? `:${finding.line}` : ""}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </ConfigField>
       )}
 

@@ -1144,6 +1144,92 @@
   min-width: 0;
 }
 
+.skill-security {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.skill-security-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.skill-security-state {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.skill-security-state.is-blocked {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.skill-security-state.is-acknowledged {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
+.skill-security-state.is-allowed {
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.skill-security-meta,
+.skill-security-reason {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.skill-security-findings {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skill-security-finding {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.skill-security-finding::before {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  content: "";
+}
+
+.skill-security-finding.is-green::before { background: var(--success); }
+.skill-security-finding.is-yellow::before { background: var(--warning); }
+.skill-security-finding.is-red::before { background: var(--danger); }
+
+.skill-security-severity {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.skill-security-location {
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
 .skill-detail-heading {
   display: flex;
   flex-direction: column;

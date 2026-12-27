@@ -92,6 +92,23 @@ export interface SkillUpdateResult {
   message?: string;
 }
 
+export interface SkillSecurityFinding {
+  id?: string;
+  severity?: string;
+  category?: string;
+  pattern?: string;
+  file?: string;
+  line?: number;
+}
+
+export interface SkillSecurityInfo {
+  state: "blocked" | "acknowledged" | "allowed";
+  score?: number;
+  recommendation?: string;
+  reason?: string;
+  findings: SkillSecurityFinding[];
+}
+
 export interface SkillInfo {
   name: string;
   description: string;
@@ -103,6 +120,7 @@ export interface SkillInfo {
     scope?: string;
   };
   install?: SkillInstallInfo;
+  security?: SkillSecurityInfo;
 }
 
 export interface SkillsResponse {
