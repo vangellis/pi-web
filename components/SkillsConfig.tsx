@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useLayoutEffect, useRef } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import type {
+  SkillAudit,
   SkillContentResponse,
   SkillInfo as Skill,
   SkillInstallScope,
@@ -63,6 +64,37 @@ export function skillSecurityFindingTone(severity?: string): SkillSecurityTone {
   if (value === "MEDIUM") return "yellow";
   return "green";
 }
+
+export function skillAuditTone(audit: SkillAudit): SkillSecurityTone {
+  const risk = audit.riskLevel?.toUpperCase();
+  if (risk === "NONE" || risk === "LOW" || risk === "SAFE") return "green";
+  if (risk === "MEDIUM") return "yellow";
+  if (risk === "HIGH" || risk === "CRITICAL") return "red";
+  if (audit.status === "pass") return "green";
+  if (audit.status === "warn") return "yellow";
+  return "red";
+}
+
+export function skillAuditId(skill: Skill): string | null {
+  const url = skill.install?.skillsShUrl;
+  if (url) {
+    try {
+      const id = new URL(url).pathname.replace(/^\/+|\/+$/g, "");
+      if (id) return id;
+    } catch {
+      // fall back to the lock file's GitHub source below
+    }
+  }
+  const source = skill.install?.source?.trim();
+  if (source && /^[\w.-]+\/[\w.-]+$/.test(source)) return `${source}/${skill.name}`;
+  return null;
+}
+
+type SkillAuditState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "ready"; audits: SkillAudit[] }
+  | { status: "error"; message: string };
 
 type SkillScope = "global" | "project" | "path";
 function sourceLabel(skill: Skill): SkillScope {
@@ -327,12 +359,46 @@ function SkillDetail({
   const [security, setSecurity] = useState<SkillSecurityInfo | undefined>(skill.security);
   const [securitySaving, setSecuritySaving] = useState(false);
   const [securityError, setSecurityError] = useState<string | null>(null);
+  const auditId = skillAuditId(skill);
+  const [auditState, setAuditState] = useState<SkillAuditState>(
+    auditId ? { status: "loading" } : { status: "idle" },
+  );
 
   useEffect(() => {
     setSecurity(skill.security);
     setSecurityError(null);
     setSecuritySaving(false);
   }, [skill.filePath, skill.security]);
+
+  useEffect(() => {
+    if (!auditId) {
+      setAuditState({ status: "idle" });
+      return;
+    }
+    const controller = new AbortController();
+    setAuditState({ status: "loading" });
+    fetch("/api/skills/audit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: auditId }),
+      signal: controller.signal,
+    })
+      .then((response) => readJsonOrThrow<{ audits?: SkillAudit[] }>(response))
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setAuditState({ status: "ready", audits: data.audits ?? [] });
+        }
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        const message = errorMessage(error);
+        setAuditState({
+          status: "error",
+          message: message === "Fetch fail: 404" ? "No audits on skills.sh" : message,
+        });
+      });
+    return () => controller.abort();
+  }, [auditId]);
 
   const setBypass = useCallback(async (acknowledged: boolean) => {
     setSecuritySaving(true);
@@ -500,9 +566,11 @@ function SkillDetail({
         </ConfigField>
       )}
 
-      {security && (
+      {(security || auditId) && (
         <ConfigField label="Security">
           <div className="skill-security">
+            {security && (
+            <>
             <div className="skill-security-summary">
               <span className={`skill-security-state is-${security.state}`}>
                 {security.state}
@@ -546,6 +614,73 @@ function SkillDetail({
                   />
                 ))}
               </ul>
+            )}
+            </>
+            )}
+            {auditId && (
+              <div className="skill-sh-audits">
+                <div className="skill-sh-audits-head">
+                  {skill.install?.skillsShUrl ? (
+                    <a
+                      href={skill.install.skillsShUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="skill-sh-audits-link"
+                    >
+                      skills.sh audits ↗
+                    </a>
+                  ) : (
+                    <span>skills.sh audits</span>
+                  )}
+                  {auditState.status === "ready" && (
+                    <span className="skill-sh-audits-count">
+                      {auditState.audits.length} {auditState.audits.length === 1 ? "provider" : "providers"}
+                    </span>
+                  )}
+                </div>
+                {auditState.status === "loading" && (
+                  <span className="skill-sh-audits-status">
+                    <SpinnerIcon size={11} label="Checking skills.sh" />
+                    Checking skills.sh...
+                  </span>
+                )}
+                {auditState.status === "error" && (
+                  <span className="skill-sh-audits-status is-error">{auditState.message}</span>
+                )}
+                {auditState.status === "ready" && auditState.audits.length === 0 && (
+                  <span className="skill-sh-audits-status">No audits found</span>
+                )}
+                {auditState.status === "ready" && auditState.audits.map((audit, index) => (
+                  <div
+                    key={`${audit.provider}-${audit.slug ?? index}`}
+                    className={`skill-sh-audit is-${skillAuditTone(audit)}`}
+                  >
+                    <div className="skill-sh-audit-head">
+                      <span className="skill-sh-audit-dot" aria-hidden="true" />
+                      <span className="skill-sh-audit-provider">{audit.provider}</span>
+                      {audit.riskLevel && (
+                        <span className="skill-sh-audit-risk">{audit.riskLevel}</span>
+                      )}
+                      <span className="skill-sh-audit-status">{audit.status}</span>
+                      {audit.auditedAt && (
+                        <time className="skill-sh-audit-date" dateTime={audit.auditedAt} title={audit.auditedAt}>
+                          {audit.auditedAt.slice(0, 10)}
+                        </time>
+                      )}
+                    </div>
+                    {audit.summary && (
+                      <div className="skill-sh-audit-summary">{audit.summary}</div>
+                    )}
+                    {audit.categories && audit.categories.length > 0 && (
+                      <div className="skill-sh-audit-categories">
+                        {audit.categories.map((category) => (
+                          <span key={category} className="skill-sh-audit-category">{category}</span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         </ConfigField>

@@ -63,6 +63,16 @@ export interface SkillSearchResult {
   url: string;
 }
 
+export interface SkillAudit {
+  provider: string;
+  slug?: string;
+  status: string;
+  summary?: string;
+  auditedAt?: string;
+  riskLevel?: string;
+  categories?: string[];
+}
+
 export type SkillInstallScope = "global" | "project";
 
 export interface SkillInstallInfo {
