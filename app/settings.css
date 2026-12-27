@@ -1182,6 +1182,20 @@
   color: var(--success);
 }
 
+.skill-security-bypass {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.skill-security-error {
+  color: var(--danger);
+  font-size: 12px;
+}
+
 .skill-security-meta,
 .skill-security-reason {
   color: var(--text-muted);

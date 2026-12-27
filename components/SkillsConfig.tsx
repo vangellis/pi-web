@@ -7,6 +7,7 @@ import type {
   SkillInfo as Skill,
   SkillInstallScope,
   SkillSearchResult,
+  SkillSecurityInfo,
   SkillsResponse,
   SkillToggleResult,
   SkillUpdateResult,
@@ -209,6 +210,34 @@ function SkillDetail({
   // The heading to bring into view once its document shows; "" is the top.
   const pendingAnchor = useRef<string | null>(null);
   const [anchorRequest, setAnchorRequest] = useState(0);
+  const [security, setSecurity] = useState<SkillSecurityInfo | undefined>(skill.security);
+  const [securitySaving, setSecuritySaving] = useState(false);
+  const [securityError, setSecurityError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSecurity(skill.security);
+    setSecurityError(null);
+    setSecuritySaving(false);
+  }, [skill.filePath, skill.security]);
+
+  const setBypass = useCallback(async (acknowledged: boolean) => {
+    setSecuritySaving(true);
+    setSecurityError(null);
+    try {
+      const response = await fetch("/api/skills/security", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cwd, filePath: skill.filePath, acknowledged }),
+      });
+      const data = await readJsonOrThrow<{ security?: SkillSecurityInfo }>(response);
+      if (!data.security) throw new Error(`HTTP ${response.status}`);
+      setSecurity(data.security);
+    } catch (error) {
+      setSecurityError(errorMessage(error));
+    } finally {
+      setSecuritySaving(false);
+    }
+  }, [cwd, skill.filePath]);
 
   const openLink = useCallback((href: string) => {
     const link = resolveSkillLink(href, documentPath);
@@ -356,26 +385,39 @@ function SkillDetail({
         </ConfigField>
       )}
 
-      {skill.security && (
+      {security && (
         <ConfigField label="Security">
           <div className="skill-security">
             <div className="skill-security-summary">
-              <span className={`skill-security-state is-${skill.security.state}`}>
-                {skill.security.state}
+              <span className={`skill-security-state is-${security.state}`}>
+                {security.state}
               </span>
-              {typeof skill.security.score === "number" && (
+              {typeof security.score === "number" && (
                 <span className="skill-security-meta">
-                  score {skill.security.score}
-                  {skill.security.recommendation ? ` · ${skill.security.recommendation}` : ""}
+                  score {security.score}
+                  {security.recommendation ? ` · ${security.recommendation}` : ""}
+                </span>
+              )}
+              {security.state !== "allowed" && (
+                <span className="skill-security-bypass">
+                  <span>bypass</span>
+                  <ConfigSwitch
+                    size="small"
+                    checked={security.state === "acknowledged"}
+                    loading={securitySaving}
+                    label={`Bypass SkillSpector block for ${skill.name}`}
+                    onChange={(checked) => void setBypass(checked)}
+                  />
                 </span>
               )}
             </div>
-            {skill.security.reason && (
-              <span className="skill-security-reason">{skill.security.reason}</span>
+            {securityError && <span className="skill-security-error">{securityError}</span>}
+            {security.reason && (
+              <span className="skill-security-reason">{security.reason}</span>
             )}
-            {skill.security.findings.length > 0 && (
+            {security.findings.length > 0 && (
               <ul className="skill-security-findings">
-                {skill.security.findings.map((finding, index) => (
+                {security.findings.map((finding, index) => (
                   <li
                     key={`${finding.id ?? "finding"}-${index}`}
                     className={`skill-security-finding is-${skillSecurityFindingTone(finding.severity)}`}

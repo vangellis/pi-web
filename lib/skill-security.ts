@@ -1,5 +1,5 @@
 import { createHash } from "crypto";
-import { lstatSync, readdirSync, readFileSync } from "fs";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { basename, dirname, join, relative } from "path";
 import type { SkillInfo, SkillSecurityFinding, SkillSecurityInfo } from "./api-types";
@@ -55,13 +55,18 @@ export function skillSecurityFingerprint(target: string): string {
   return hash.digest("hex");
 }
 
-function readCache(cachePath: string): Record<string, SkillSpectorCacheEntry> {
+export function readSkillSpectorCache(cachePath = getSkillSpectorCachePath()): Record<string, SkillSpectorCacheEntry> {
   try {
     const parsed = JSON.parse(readFileSync(cachePath, "utf8")) as unknown;
     return parsed && typeof parsed === "object" ? parsed as Record<string, SkillSpectorCacheEntry> : {};
   } catch {
     return {};
   }
+}
+
+function writeCache(cachePath: string, cache: Record<string, SkillSpectorCacheEntry>): void {
+  mkdirSync(dirname(cachePath), { recursive: true });
+  writeFileSync(cachePath, JSON.stringify(cache));
 }
 
 function securityInfo(entry: SkillSpectorCacheEntry): SkillSecurityInfo | null {
@@ -95,7 +100,7 @@ export function annotateSkillsWithSecurityInfo(
   skills: SkillInfo[],
   options: AnnotateSkillSecurityOptions = {},
 ): SkillInfo[] {
-  const cache = readCache(options.cachePath ?? getSkillSpectorCachePath());
+  const cache = readSkillSpectorCache(options.cachePath);
   return skills.map((skill) => {
     const target = skillCacheTarget(skill.filePath);
     const entry = cache[target];
@@ -104,4 +109,37 @@ export function annotateSkillsWithSecurityInfo(
     const security = securityInfo(entry);
     return security ? { ...skill, security } : skill;
   });
+}
+
+export type SkillSecurityAckResult =
+  | { ok: true; security: SkillSecurityInfo }
+  | { ok: false; status: number; error: string };
+
+/**
+ * Sets or clears the SkillSpector gate's bypass for a skill whose cached
+ * result still matches the files on disk. The extension picks the change up
+ * on its next event.
+ */
+export function setSkillSecurityAcknowledged(
+  filePath: string,
+  acknowledged: boolean,
+  options: AnnotateSkillSecurityOptions = {},
+): SkillSecurityAckResult {
+  const cachePath = options.cachePath ?? getSkillSpectorCachePath();
+  const target = skillCacheTarget(filePath);
+  const cache = readSkillSpectorCache(cachePath);
+  const entry = cache[target];
+  if (!entry || typeof entry.fingerprint !== "string") {
+    return { ok: false, status: 404, error: "No SkillSpector result for this skill" };
+  }
+  if (entry.fingerprint !== skillSecurityFingerprint(target)) {
+    return { ok: false, status: 409, error: "SkillSpector result is stale; scan the skill again" };
+  }
+  if (acknowledged) entry.acknowledgedFingerprint = entry.fingerprint;
+  else delete entry.acknowledgedFingerprint;
+  cache[target] = entry;
+  writeCache(cachePath, cache);
+  const security = securityInfo(entry);
+  if (!security) return { ok: false, status: 500, error: "Invalid SkillSpector cache entry" };
+  return { ok: true, security };
 }
