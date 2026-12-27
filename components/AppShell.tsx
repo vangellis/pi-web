@@ -3488,6 +3488,11 @@ export function AppShell() {
         projectTrust={projectTrust}
         onOpenTrustDialog={openProjectTrustDialog}
         onProjectTrustChanged={handleProjectTrustChanged}
+        onOpenFile={(filePath, target) => {
+          setSettingsSection(null);
+          setSettingsModelsTarget(null);
+          handleOpenFile(filePath, getFileName(filePath), { target });
+        }}
       />
     )}
     {/* After Settings, so it opens above it (z-index 1100 over 1000) when Settings › MCP asks for it. */}

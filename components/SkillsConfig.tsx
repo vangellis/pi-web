@@ -52,6 +52,7 @@ import { MarkdownBody } from "./MarkdownBody";
 import type { Translate } from "@/lib/i18n/types";
 import { readJsonOrThrow } from "@/lib/fetch-json";
 import { errorMessage } from "@/lib/errors";
+import type { FileLinkTarget } from "@/lib/file-links";
 
 export type SkillSecurityTone = "green" | "yellow" | "red";
 
@@ -172,6 +173,57 @@ export function resolveSkillLink(href: string, fromDocument: string): { document
   return { document: parts.join("/"), anchor };
 }
 
+function skillFindingPath(baseDir: string, file: string): string {
+  return `${baseDir.replace(/[\\/]+$/, "")}/${file.replace(/^[\\/]+/, "")}`;
+}
+
+function SkillSecurityFindingRow({
+  finding,
+  skill,
+  onOpenFile,
+}: {
+  finding: SkillSecurityInfo["findings"][number];
+  skill: Skill;
+  onOpenFile?: (filePath: string, target?: FileLinkTarget) => void;
+}) {
+  const openFile = finding.file && onOpenFile
+    ? () => onOpenFile(
+        skillFindingPath(skill.baseDir, finding.file!),
+        finding.line ? { lines: { start: finding.line, end: finding.line } } : undefined,
+      )
+    : null;
+
+  return (
+    <li className={`skill-security-finding is-${skillSecurityFindingTone(finding.severity)}`}>
+      <button
+        type="button"
+        className="skill-security-open"
+        onClick={openFile ?? undefined}
+        disabled={!openFile}
+        aria-label="Open flagged file"
+        title="Open file at line"
+      >
+        <span className="skill-security-chevron" aria-hidden="true">›</span>
+      </button>
+      <span className="skill-security-severity">{finding.severity ?? "?"}</span>
+      <span className="skill-security-finding-text">
+        {[finding.id, finding.category ?? finding.pattern].filter(Boolean).join(" ")}
+      </span>
+      {finding.file && (
+        openFile ? (
+          <button type="button" className="skill-security-location" onClick={openFile} title="Open file at line">
+            {finding.file}{finding.line ? `:${finding.line}` : ""}
+          </button>
+        ) : (
+          <span className="skill-security-location">
+            {finding.file}{finding.line ? `:${finding.line}` : ""}
+          </span>
+        )
+      )}
+    </li>
+  );
+}
+
 function SkillDetail({
   skill,
   cwd,
@@ -184,9 +236,11 @@ function SkillDetail({
   updateError,
   onCheckUpdate,
   onUpdate,
+  onOpenFile,
 }: {
   skill: Skill;
   cwd: string;
+  onOpenFile?: (filePath: string, target?: FileLinkTarget) => void;
   onToggle: (skill: Skill) => void;
   toggling: boolean;
   saveError: string | null;
@@ -418,20 +472,12 @@ function SkillDetail({
             {security.findings.length > 0 && (
               <ul className="skill-security-findings">
                 {security.findings.map((finding, index) => (
-                  <li
-                    key={`${finding.id ?? "finding"}-${index}`}
-                    className={`skill-security-finding is-${skillSecurityFindingTone(finding.severity)}`}
-                  >
-                    <span className="skill-security-severity">{finding.severity ?? "?"}</span>
-                    <span className="skill-security-finding-text">
-                      {[finding.id, finding.category ?? finding.pattern].filter(Boolean).join(" ")}
-                    </span>
-                    {finding.file && (
-                      <span className="skill-security-location">
-                        {finding.file}{finding.line ? `:${finding.line}` : ""}
-                      </span>
-                    )}
-                  </li>
+                  <SkillSecurityFindingRow
+                    key={`${finding.id ?? "finding"}-${finding.file ?? ""}-${finding.line ?? ""}-${index}`}
+                    finding={finding}
+                    skill={skill}
+                    onOpenFile={onOpenFile}
+                  />
                 ))}
               </ul>
             )}
@@ -754,12 +800,14 @@ export function SkillsConfig({
   onClose,
   embedded = false,
   trust,
+  onOpenFile,
 }: {
   cwd: string;
   onClose: () => void;
   embedded?: boolean;
   /** The page's trust status for `cwd`; a new decision loads the list again. */
   trust?: ProjectTrustStatus | null;
+  onOpenFile?: (filePath: string, target?: FileLinkTarget) => void;
 }) {
   const { t } = useI18n();
   const [skills, setSkills] = useState<Skill[]>([]);
@@ -1174,6 +1222,7 @@ export function SkillsConfig({
                 updateError={updateError}
                 onCheckUpdate={() => void checkForUpdates(selectedSkill)}
                 onUpdate={() => void updateInstalledSkill(selectedSkill)}
+                onOpenFile={onOpenFile}
               />
               ) : (
                 <ConfigEmptyState>{t("i18n.selectSkill")}</ConfigEmptyState>

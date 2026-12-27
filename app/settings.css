@@ -1213,9 +1213,10 @@
 
 .skill-security-finding {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: baseline;
   gap: 6px;
+  min-width: 0;
   color: var(--text-muted);
   font-family: var(--font-mono);
   font-size: 11px;
@@ -1234,14 +1235,67 @@
 .skill-security-finding.is-yellow::before { background: var(--warning); }
 .skill-security-finding.is-red::before { background: var(--danger); }
 
+.skill-security-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.skill-security-open:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.skill-security-open:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.skill-security-chevron {
+  display: inline-block;
+}
+
 .skill-security-severity {
+  flex-shrink: 0;
   color: var(--text);
   font-weight: 600;
 }
 
+.skill-security-finding-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .skill-security-location {
+  flex-shrink: 0;
   color: var(--text-dim);
   overflow-wrap: anywhere;
+}
+
+button.skill-security-location {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 2px;
+}
+
+button.skill-security-location:hover {
+  color: var(--text);
 }
 
 .skill-detail-heading {
