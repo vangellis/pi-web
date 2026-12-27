@@ -51,7 +51,7 @@ Design decisions and traps live in `docs/agents/`, one note per area. Read every
 - [side-sessions.md](docs/agents/side-sessions.md): side chats (ADR 0007): the fork copy, the tool allow-list, the hidden boundary message, the shared tab, usage.
 - [subagents.md](docs/agents/subagents.md): the built-in subagent setting, profiles, run status, completion notifications, the subagent tab, the Agents strip.
 - [web-plugins.md](docs/agents/web-plugins.md): web cards for extension tools and commands (ADR 0008): registration and claims on the session's event bus, the card's root and module, the sandboxed frame, the fallback, a command card's placement and its right-panel tab.
-- [client-platform.md](docs/agents/client-platform.md): global shortcuts, how the top bar's panels close, hover and opening motion, the mobile keyboard and viewport, page panning after pinch zoom, the sidebar's open state in the address and what a closed one stops doing, the top bar's session title while the sidebar is hidden, the terminal (shell, keys, paste, theme, font size), the completion sound and the notification switches, the parts loaded when first opened, the launcher.
+- [client-platform.md](docs/agents/client-platform.md): global shortcuts, how the top bar's panels close, hover and opening motion, the mobile keyboard and viewport, page panning after pinch zoom, the swipe that opens Sessions on a phone, the sidebar's open state in the address and what a closed one stops doing, the top bar's session title while the sidebar is hidden, the terminal (shell, keys, paste, theme, font size), the completion sound and the notification switches, the parts loaded when first opened, the launcher.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
