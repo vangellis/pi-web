@@ -1,7 +1,9 @@
+import { execFile } from "child_process";
 import { createHash } from "crypto";
-import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { basename, dirname, join, relative } from "path";
+import { isExistingPathWithinRoots } from "./path-security";
 import type { SkillInfo, SkillSecurityFinding, SkillSecurityInfo } from "./api-types";
 
 export interface SkillSpectorCacheEntry {
@@ -141,5 +143,156 @@ export function setSkillSecurityAcknowledged(
   writeCache(cachePath, cache);
   const security = securityInfo(entry);
   if (!security) return { ok: false, status: 500, error: "Invalid SkillSpector cache entry" };
+  return { ok: true, security };
+}
+
+export type SkillSecurityFixResult =
+  | { ok: true }
+  | { ok: false; status: number; error: string };
+
+/** Deletes the line behind a cached SkillSpector finding. */
+export function deleteFlaggedFindingLine(
+  filePath: string,
+  file: string,
+  line: number,
+  options: AnnotateSkillSecurityOptions = {},
+): SkillSecurityFixResult {
+  if (!Number.isSafeInteger(line) || line < 1) {
+    return { ok: false, status: 400, error: "line must be a positive integer" };
+  }
+  if (pathIsUnsafe(file)) {
+    return { ok: false, status: 400, error: "Finding path must stay inside the skill folder" };
+  }
+  const cachePath = options.cachePath ?? getSkillSpectorCachePath();
+  const target = skillCacheTarget(filePath);
+  const cache = readSkillSpectorCache(cachePath);
+  const entry = cache[target];
+  if (!entry || typeof entry.fingerprint !== "string") {
+    return { ok: false, status: 404, error: "No SkillSpector result for this skill" };
+  }
+  if (entry.fingerprint !== skillSecurityFingerprint(target)) {
+    return { ok: false, status: 409, error: "SkillSpector result is stale; scan the skill again" };
+  }
+  const findings = Array.isArray(entry.verdict?.findings) ? entry.verdict.findings : [];
+  const flagged = findings.some((finding) => {
+    if (!finding || typeof finding !== "object") return false;
+    const item = finding as Record<string, unknown>;
+    return item.file === file && item.line === line;
+  });
+  if (!flagged) return { ok: false, status: 404, error: "Finding not found" };
+
+  const targetPath = join(target, file);
+  if (!existsSync(targetPath)) return { ok: false, status: 404, error: "Finding file not found" };
+  if (!isExistingPathWithinRoots(targetPath, new Set([target]))) {
+    return { ok: false, status: 403, error: "Finding file is outside the skill folder" };
+  }
+  if (!statSync(targetPath).isFile()) {
+    return { ok: false, status: 400, error: "Finding file is not a regular file" };
+  }
+  const content = readFileSync(targetPath, "utf8");
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
+  const lines = content.split(/\r?\n/);
+  if (line > lines.length) return { ok: false, status: 404, error: "Finding line not found" };
+  lines.splice(line - 1, 1);
+  writeFileSync(targetPath, lines.join(eol), "utf8");
+  return { ok: true };
+}
+
+function pathIsUnsafe(file: string): boolean {
+  return !file || file.startsWith("/") || file.includes("\\") || file.includes(":") || file.includes("\0") || file.split("/").includes("..");
+}
+
+type SkillSpectorVerdict = NonNullable<SkillSpectorCacheEntry["verdict"]>;
+
+function evaluateScan(stdout: string, fallbackError?: string): SkillSpectorVerdict {
+  let report: { execution_successful?: unknown; risk_assessment?: Record<string, unknown>; issues?: unknown };
+  try {
+    report = JSON.parse(stdout) as typeof report;
+  } catch {
+    return { blocked: true, reason: fallbackError ?? "scan failed (invalid output)", findings: [] };
+  }
+  if (report?.execution_successful !== true) {
+    return { blocked: true, reason: "scan did not complete", findings: [] };
+  }
+  const risk = (report.risk_assessment ?? {}) as Record<string, unknown>;
+  const critical = risk.max_issue_severity === "CRITICAL";
+  const blocked = risk.recommendation === "DO_NOT_INSTALL" || critical;
+  const findings = (Array.isArray(report.issues) ? report.issues : [])
+    .filter((issue): issue is Record<string, unknown> => Boolean(issue) && typeof issue === "object")
+    .filter((issue) => issue.severity === "HIGH" || issue.severity === "MEDIUM")
+    .map((issue) => {
+      const location = issue.location && typeof issue.location === "object"
+        ? issue.location as Record<string, unknown>
+        : {};
+      return {
+        id: typeof issue.id === "string" ? issue.id : undefined,
+        severity: typeof issue.severity === "string" ? issue.severity : undefined,
+        category: typeof issue.category === "string" ? issue.category : undefined,
+        pattern: typeof issue.pattern === "string" ? issue.pattern : undefined,
+        file: typeof location.file === "string" ? location.file : undefined,
+        line: typeof location.start_line === "number" ? location.start_line : undefined,
+      };
+    })
+    .slice(0, 40);
+  return {
+    blocked,
+    score: risk.score,
+    recommendation: risk.recommendation,
+    reason: blocked
+      ? `${risk.recommendation ?? risk.severity ?? "UNKNOWN"} (score ${risk.score ?? "?"}, max finding ${risk.max_issue_severity ?? "?"})`
+      : undefined,
+    findings,
+  };
+}
+
+function scannerBinary(options: AnnotateSkillSecurityOptions & { bin?: string }): string {
+  return options.bin ?? process.env.SKILLSPECTOR_BIN ?? join(homedir(), "projects", "skillspector", ".venv", "bin", "skillspector");
+}
+
+async function scanSkillVerdict(target: string, bin: string): Promise<SkillSpectorVerdict> {
+  if (!existsSync(bin)) {
+    return { blocked: true, reason: `SkillSpector binary not found at ${bin}`, findings: [] };
+  }
+  try {
+    const stdout = await new Promise<string>((resolve, reject) => {
+      execFile(bin, ["scan", target, "--no-llm", "--format", "json"], {
+        encoding: "utf8",
+        maxBuffer: 32 * 1024 * 1024,
+        timeout: 120_000,
+      }, (error, output) => {
+        if (error) {
+          (error as Error & { stdout?: string }).stdout = output;
+          reject(error);
+        } else {
+          resolve(output);
+        }
+      });
+    });
+    return evaluateScan(stdout);
+  } catch (error) {
+    const failed = error as Error & { stdout?: string; killed?: boolean };
+    if (failed.stdout) return evaluateScan(failed.stdout, "scan failed (invalid output)");
+    return { blocked: true, reason: `scan failed (${failed.killed ? "timeout" : failed.message})`, findings: [] };
+  }
+}
+
+export type SkillSecurityAuditResult =
+  | { ok: true; security: SkillSecurityInfo }
+  | { ok: false; status: number; error: string };
+
+/** Runs SkillSpector on a skill and replaces its cache entry. */
+export async function auditSkillSecurity(
+  filePath: string,
+  options: AnnotateSkillSecurityOptions & { bin?: string } = {},
+): Promise<SkillSecurityAuditResult> {
+  const cachePath = options.cachePath ?? getSkillSpectorCachePath();
+  const target = skillCacheTarget(filePath);
+  const verdict = await scanSkillVerdict(target, scannerBinary(options));
+  const entry: SkillSpectorCacheEntry = { fingerprint: skillSecurityFingerprint(target), verdict };
+  const cache = readSkillSpectorCache(cachePath);
+  cache[target] = entry;
+  writeCache(cachePath, cache);
+  const security = securityInfo(entry);
+  if (!security) return { ok: false, status: 500, error: "Invalid SkillSpector result" };
   return { ok: true, security };
 }

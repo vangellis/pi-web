@@ -1213,16 +1213,23 @@
 
 .skill-security-finding {
   display: flex;
-  flex-wrap: nowrap;
-  align-items: baseline;
-  gap: 6px;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
   color: var(--text-muted);
   font-family: var(--font-mono);
   font-size: 11px;
 }
 
-.skill-security-finding::before {
+.skill-security-finding-line {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.skill-security-finding-line::before {
   flex-shrink: 0;
   width: 7px;
   height: 7px;
@@ -1231,9 +1238,9 @@
   content: "";
 }
 
-.skill-security-finding.is-green::before { background: var(--success); }
-.skill-security-finding.is-yellow::before { background: var(--warning); }
-.skill-security-finding.is-red::before { background: var(--danger); }
+.skill-security-finding.is-green .skill-security-finding-line::before { background: var(--success); }
+.skill-security-finding.is-yellow .skill-security-finding-line::before { background: var(--warning); }
+.skill-security-finding.is-red .skill-security-finding-line::before { background: var(--danger); }
 
 .skill-security-open {
   display: inline-flex;
@@ -1296,6 +1303,34 @@ button.skill-security-location {
 
 button.skill-security-location:hover {
   color: var(--text);
+}
+
+.skill-security-fix {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 4px;
+  min-width: 28px;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.skill-security-fix:hover:not(:disabled) {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.skill-security-fix:disabled {
+  cursor: default;
+  opacity: 0.75;
 }
 
 .skill-detail-heading {

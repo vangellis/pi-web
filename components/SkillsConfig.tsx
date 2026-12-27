@@ -49,6 +49,7 @@ import {
 } from "./SettingsUi";
 import { itemsToSwitch, projectTrustReloadKey } from "./settings-ui-helpers";
 import { MarkdownBody } from "./MarkdownBody";
+import { SpinnerIcon } from "./SidebarIcons";
 import type { Translate } from "@/lib/i18n/types";
 import { readJsonOrThrow } from "@/lib/fetch-json";
 import { errorMessage } from "@/lib/errors";
@@ -180,46 +181,103 @@ function skillFindingPath(baseDir: string, file: string): string {
 function SkillSecurityFindingRow({
   finding,
   skill,
+  cwd,
   onOpenFile,
+  onAudited,
 }: {
   finding: SkillSecurityInfo["findings"][number];
   skill: Skill;
+  cwd: string;
   onOpenFile?: (filePath: string, target?: FileLinkTarget) => void;
+  onAudited: (security: SkillSecurityInfo) => void;
 }) {
+  const [phase, setPhase] = useState<"idle" | "fixing" | "auditing">("idle");
+  const [fixError, setFixError] = useState<string | null>(null);
   const openFile = finding.file && onOpenFile
     ? () => onOpenFile(
         skillFindingPath(skill.baseDir, finding.file!),
         finding.line ? { lines: { start: finding.line, end: finding.line } } : undefined,
       )
     : null;
+  const canFix = Boolean(finding.file && finding.line);
+
+  const fix = useCallback(async () => {
+    if (phase !== "idle" || !finding.file || !finding.line) return;
+    setPhase("fixing");
+    setFixError(null);
+    try {
+      const fixResponse = await fetch("/api/skills/security/fix", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cwd, filePath: skill.filePath, file: finding.file, line: finding.line }),
+      });
+      await readJsonOrThrow(fixResponse);
+      setPhase("auditing");
+      const auditResponse = await fetch("/api/skills/security/audit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cwd, filePath: skill.filePath }),
+      });
+      const data = await readJsonOrThrow<{ security?: SkillSecurityInfo }>(auditResponse);
+      if (!data.security) throw new Error(`HTTP ${auditResponse.status}`);
+      onAudited(data.security);
+      setPhase("idle");
+    } catch (error) {
+      setFixError(errorMessage(error));
+      setPhase("idle");
+    }
+  }, [phase, cwd, skill.filePath, finding.file, finding.line, onAudited]);
 
   return (
     <li className={`skill-security-finding is-${skillSecurityFindingTone(finding.severity)}`}>
-      <button
-        type="button"
-        className="skill-security-open"
-        onClick={openFile ?? undefined}
-        disabled={!openFile}
-        aria-label="Open flagged file"
-        title="Open file at line"
-      >
-        <span className="skill-security-chevron" aria-hidden="true">›</span>
-      </button>
-      <span className="skill-security-severity">{finding.severity ?? "?"}</span>
-      <span className="skill-security-finding-text">
-        {[finding.id, finding.category ?? finding.pattern].filter(Boolean).join(" ")}
-      </span>
-      {finding.file && (
-        openFile ? (
-          <button type="button" className="skill-security-location" onClick={openFile} title="Open file at line">
-            {finding.file}{finding.line ? `:${finding.line}` : ""}
+      <div className="skill-security-finding-line">
+        <button
+          type="button"
+          className="skill-security-open"
+          onClick={openFile ?? undefined}
+          disabled={!openFile}
+          aria-label="Open flagged file"
+          title="Open file at line"
+        >
+          <span className="skill-security-chevron" aria-hidden="true">›</span>
+        </button>
+        <span className="skill-security-severity">{finding.severity ?? "?"}</span>
+        <span className="skill-security-finding-text">
+          {[finding.id, finding.category ?? finding.pattern].filter(Boolean).join(" ")}
+        </span>
+        {finding.file && (
+          openFile ? (
+            <button type="button" className="skill-security-location" onClick={openFile} title="Open file at line">
+              {finding.file}{finding.line ? `:${finding.line}` : ""}
+            </button>
+          ) : (
+            <span className="skill-security-location">
+              {finding.file}{finding.line ? `:${finding.line}` : ""}
+            </span>
+          )
+        )}
+        {canFix && (
+          <button
+            type="button"
+            className="skill-security-fix"
+            onClick={() => void fix()}
+            disabled={phase !== "idle"}
+            aria-label={phase === "fixing" ? "Fixing" : phase === "auditing" ? "Auditing" : "Fix finding"}
+          >
+            {phase === "fixing" ? (
+              <SpinnerIcon size={11} label="Fixing" />
+            ) : phase === "auditing" ? (
+              <>
+                <SpinnerIcon size={11} label="Auditing" />
+                <span>Auditing...</span>
+              </>
+            ) : (
+              "FIX"
+            )}
           </button>
-        ) : (
-          <span className="skill-security-location">
-            {finding.file}{finding.line ? `:${finding.line}` : ""}
-          </span>
-        )
-      )}
+        )}
+      </div>
+      {fixError && <span className="skill-security-error">{fixError}</span>}
     </li>
   );
 }
@@ -237,10 +295,12 @@ function SkillDetail({
   onCheckUpdate,
   onUpdate,
   onOpenFile,
+  onSecurityChange,
 }: {
   skill: Skill;
   cwd: string;
   onOpenFile?: (filePath: string, target?: FileLinkTarget) => void;
+  onSecurityChange?: (security: SkillSecurityInfo) => void;
   onToggle: (skill: Skill) => void;
   toggling: boolean;
   saveError: string | null;
@@ -286,12 +346,13 @@ function SkillDetail({
       const data = await readJsonOrThrow<{ security?: SkillSecurityInfo }>(response);
       if (!data.security) throw new Error(`HTTP ${response.status}`);
       setSecurity(data.security);
+      onSecurityChange?.(data.security);
     } catch (error) {
       setSecurityError(errorMessage(error));
     } finally {
       setSecuritySaving(false);
     }
-  }, [cwd, skill.filePath]);
+  }, [cwd, skill.filePath, onSecurityChange]);
 
   const openLink = useCallback((href: string) => {
     const link = resolveSkillLink(href, documentPath);
@@ -476,7 +537,12 @@ function SkillDetail({
                     key={`${finding.id ?? "finding"}-${finding.file ?? ""}-${finding.line ?? ""}-${index}`}
                     finding={finding}
                     skill={skill}
+                    cwd={cwd}
                     onOpenFile={onOpenFile}
+                    onAudited={(next) => {
+                      setSecurity(next);
+                      onSecurityChange?.(next);
+                    }}
                   />
                 ))}
               </ul>
@@ -1223,6 +1289,9 @@ export function SkillsConfig({
                 onCheckUpdate={() => void checkForUpdates(selectedSkill)}
                 onUpdate={() => void updateInstalledSkill(selectedSkill)}
                 onOpenFile={onOpenFile}
+                onSecurityChange={(next) => setSkills((list) => list.map((item) => (
+                  item.filePath === selectedSkill.filePath ? { ...item, security: next } : item
+                )))}
               />
               ) : (
                 <ConfigEmptyState>{t("i18n.selectSkill")}</ConfigEmptyState>
