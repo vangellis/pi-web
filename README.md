@@ -4,6 +4,24 @@
 
 Local browser UI for the [pi coding agent](https://github.com/earendil-works/pi). Pi Web uses the same local configuration and session files as pi, so you can browse and resume conversations, run agent turns, configure models and resources, and inspect project files from a browser.
 
+## About this fork
+
+This is a personal fork of [agegr/pi-web](https://github.com/agegr/pi-web) maintained by [vangellis](https://github.com/vangellis). Upstream stays the canonical project; the changes below are kept here locally and are not proposed upstream.
+
+- **Local voice dictation**: a microphone button in the composer records through [tinyasr](https://github.com/dkaraush/tinyasr) in the browser (WebAssembly, audio stays on the device). Partial text appears in the composer while speaking, a live waveform floats above the input, and **Settings → Audio** selects the language, tinyasr base URL, and models to preload with their loaded status.
+- **Sub-agent resource pickers**: **Settings → Agents** can pick skills, extensions, and extension-registered tools for each profile, instead of being limited to the seven built-in tools. The profile file keeps the `skills`/`extensions` aliases and per-tool `ext:` selectors in sync. (Proposed upstream and declined there.)
+- **SkillSpector security UI**: shows cached SkillSpector results on installed skills, adds audit and fix controls with finding locations, allows acknowledging blocked findings, and displays skills.sh audit badges in skill search. (Audit badges were proposed upstream and declined there.)
+- **Small fixes**: controlled checkbox inputs in Markdown avoid React warnings; the agent docs index is kept shorter.
+
+The npm package, desktop downloads, website links, and `agegr/pi-web` Docker image referenced below are published from upstream and do not include these fork changes. To run this fork, build it from source:
+
+```bash
+git clone https://github.com/vangellis/pi-web.git
+cd pi-web
+npm ci
+npm run dev
+```
+
 <a href="https://agegr.github.io/pi-web/"><img src="https://raw.githubusercontent.com/agegr/pi-web/main/docs/website.svg" height="56" alt="Pi Web website: agegr.github.io/pi-web"></a>
 
 ![Pi Web displaying a pi session with structured Markdown, tool calls, and project navigation](https://raw.githubusercontent.com/agegr/pi-web/main/docs/screenshot2.png)
