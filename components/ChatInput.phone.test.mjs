@@ -47,11 +47,11 @@ test("on a phone a run's Stop starts the row under the draft, and the folded con
 test("a phone's `!` draft during a run keeps Stop", () => {
   setDraft("phone-bash", { value: "!ls", images: [] });
   const { row, controls } = render({ isStreaming: true, draftKey: "phone-bash" });
-  assert.deepEqual(row, ["Stop", "Send"]);
+  assert.deepEqual(row, ["Stop", "Dictation", "Send"]);
   assert.doesNotMatch(controls, /title="Stop agent"/);
 });
 
-test("an idle phone's row is the draft and Send", () => {
+test("an idle phone's row is the draft, dictation and Send", () => {
   const { row } = render({ isStreaming: false });
-  assert.deepEqual(row, ["Send"]);
+  assert.deepEqual(row, ["Dictation", "Send"]);
 });

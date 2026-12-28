@@ -51,6 +51,11 @@ import { ImagePreview } from "./ImagePreview";
 import { DismissButton } from "./DismissButton";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useEnterSendMode } from "@/hooks/useEnterSendMode";
+import { useAudioSettings } from "@/hooks/useAudioSettings";
+import { errorMessage } from "@/lib/errors";
+import { applyDictationInsertion, resolveDictationLanguage, tinyAsrSelection, type DictationInsertionState } from "@/lib/tinyasr";
+import { isDictationAbort, TinyAsrDictation, type DictationPhase } from "@/lib/tinyasr-client";
+import { DictationWave, type DictationWaveHandle } from "./DictationWave";
 import { useI18n } from "@/hooks/useI18n";
 import { useChatAppearance } from "@/hooks/useChatAppearance";
 import { useFontPreferences } from "@/hooks/useFontPreferences";
@@ -485,6 +490,12 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
   // The controls row under the composer: a finger's 44px on a phone.
   const controlSize = isMobile ? 44 : 32;
   const enterSendMode = useEnterSendMode();
+  const audioSettings = useAudioSettings();
+  const [dictationPhase, setDictationPhase] = useState<DictationPhase>("idle");
+  const [dictationError, setDictationError] = useState<string | null>(null);
+  const dictationRef = useRef<TinyAsrDictation | null>(null);
+  const dictationWaveRef = useRef<DictationWaveHandle>(null);
+  const dictationInsertionRef = useRef<DictationInsertionState | null>(null);
   const [value, setValue] = useState(() => (draftKey ? getDraft(draftKey)?.value ?? "" : ""));
   const [toolDropdownOpen, setToolDropdownOpen] = useState(false);
   const [thinkingDropdownOpen, setThinkingDropdownOpen] = useState(false);
@@ -533,6 +544,19 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
   const skillDormancy = cwd && skillDormancyState?.cwd === cwd
     ? skillDormancyState.values
     : {};
+
+  useEffect(() => () => {
+    dictationRef.current?.dispose();
+    dictationRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (audioSettings.dictationEnabled) return;
+    dictationRef.current?.cancel();
+    dictationInsertionRef.current = null;
+    setDictationPhase("idle");
+    setDictationError(null);
+  }, [audioSettings.dictationEnabled]);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const toolDropdownRef = useRef<HTMLDivElement>(null);
@@ -1699,6 +1723,121 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
     [isMobile, enterSendMode, isStreaming, onSteer, onFollowUp, onAbort, onScrollTranscript, extensionUiOpen, extensionUiWaiting, argumentCompletions, argumentCompletionIndex, applyArgumentCompletion, onGetArgumentCompletions, slashCommands, invalidateArgumentCompletion, slashMenuOpen, slashQuery, displayedSlashCommands, slashActiveIndex, applySlashCommand, sendQueued, handleSend, getNextSlashIndex, atMenuOpen, atQuery, atMatches, atActiveIndex, applyAtCompletion, hashMenuOpen, hashQuery, hashMatches, hashActiveIndex, applyHashCompletion, historyMenuOpen, inputHistory, historyActiveIndex, applyHistoryInput, value, closeSlashMenu, closeAtMenu, closeHashMenu, setSlashActiveIndex, setAtActiveIndex, setHashActiveIndex]
   );
 
+  const beginDictationInsertion = useCallback(() => {
+    const ta = textareaRef.current;
+    let current = valueRef.current;
+    const start = ta?.selectionStart ?? current.length;
+    const end = ta?.selectionEnd ?? start;
+    if (end > start) {
+      current = current.slice(0, start) + current.slice(end);
+      valueRef.current = current;
+      setValue(current);
+    }
+    const before = current.slice(0, start);
+    const sep = before.length > 0 && !/\s$/.test(before) ? " " : "";
+    dictationInsertionRef.current = { start, applied: "", sep };
+  }, []);
+
+  const applyDictationText = useCallback((text: string, final: boolean) => {
+    const session = dictationInsertionRef.current;
+    if (!session) return;
+    const { value: next, session: nextSession } = applyDictationInsertion(valueRef.current, session, text);
+    valueRef.current = next;
+    if (final) {
+      dictationInsertionRef.current = null;
+    } else {
+      dictationInsertionRef.current = nextSession;
+    }
+    setValue(next);
+    setAtQuery(null);
+    setHashQuery(null);
+    if (final) {
+      const caret = nextSession.start + nextSession.applied.length;
+      requestAnimationFrame(() => {
+        const ta = textareaRef.current;
+        if (!ta) return;
+        ta.focus();
+        ta.setSelectionRange(caret, caret);
+        autoGrowTextarea(ta);
+        scrollTextareaCaretIntoView(ta);
+      });
+    } else {
+      requestAnimationFrame(() => {
+        const ta = textareaRef.current;
+        if (ta) autoGrowTextarea(ta);
+      });
+    }
+  }, []);
+
+  const ensureDictation = useCallback(() => {
+    if (!dictationRef.current) {
+      dictationRef.current = new TinyAsrDictation({
+        onPhase: (phase) => setDictationPhase(phase),
+        onPartial: (text) => applyDictationText(text, false),
+        onLevel: (level) => dictationWaveRef.current?.pushLevel(level),
+        onError: (message) => {
+          dictationInsertionRef.current = null;
+          setDictationError(t("chat.dictationError", { error: message }));
+          setDictationPhase("idle");
+        },
+      });
+    }
+    return dictationRef.current;
+  }, [applyDictationText, t]);
+
+  const handleDictationClick = useCallback(async () => {
+    if (dictationPhase === "recording") {
+      const engine = dictationRef.current;
+      if (!engine) return;
+      setDictationError(null);
+      try {
+        const text = await engine.stop();
+        applyDictationText(text, true);
+        if (!text) setDictationError(t("chat.dictationEmpty"));
+      } catch (cause) {
+        dictationInsertionRef.current = null;
+        if (!isDictationAbort(cause)) {
+          setDictationError(t("chat.dictationError", { error: errorMessage(cause) }));
+        }
+      } finally {
+        setDictationPhase("idle");
+      }
+      return;
+    }
+    if (dictationPhase !== "idle") return;
+    setDictationError(null);
+    beginDictationInsertion();
+    const language = resolveDictationLanguage(audioSettings.dictationLanguage, locale);
+    const selection = tinyAsrSelection(language);
+    try {
+      await ensureDictation().start({
+        baseUrl: audioSettings.dictationBaseUrl,
+        language: selection.language,
+        modelFile: selection.model.file,
+      });
+    } catch (cause) {
+      dictationInsertionRef.current = null;
+      if (!isDictationAbort(cause)) {
+        setDictationError(t("chat.dictationError", { error: errorMessage(cause) }));
+        setDictationPhase("idle");
+      }
+    }
+  }, [audioSettings.dictationBaseUrl, audioSettings.dictationLanguage, applyDictationText, beginDictationInsertion, dictationPhase, ensureDictation, locale, t]);
+
+  const dictationBusy = dictationPhase === "loading-engine" || dictationPhase === "loading-model" || dictationPhase === "transcribing";
+  const dictationStatusText = dictationPhase === "loading-engine" || dictationPhase === "loading-model"
+    ? t("chat.dictationLoading")
+    : dictationPhase === "recording"
+    ? t("chat.dictationListening")
+    : dictationPhase === "transcribing"
+    ? t("chat.dictationTranscribing")
+    : null;
+  const dictationTitle = dictationPhase === "recording"
+    ? t("chat.dictationStop")
+    : dictationBusy
+    ? dictationStatusText ?? t("chat.dictationStart")
+    : t("chat.dictationStart");
+
   const handleInput = useCallback(() => {
     pendingPasteRef.current = null;
     const ta = textareaRef.current;
@@ -2105,6 +2244,11 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
 
         {/* Main input */}
         <div style={{ position: "relative", minWidth: 0 }}>
+          {audioSettings.dictationEnabled && !compact && dictationPhase !== "idle" && (
+            <div className="dictation-wave-overlay">
+              <DictationWave ref={dictationWaveRef} active={dictationPhase === "recording"} />
+            </div>
+          )}
           {historyMenuOpen && !extensionUiOpen && inputHistory.length > 0 && (
             <div
               ref={historyMenuRef}
@@ -2732,35 +2876,68 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
               )}
             </div>
           ) : (
-            <button
-              onClick={handleSend}
-              disabled={!value.trim() && !attachedImages.length}
-              title={t("chat.send")}
-              aria-label={t("chat.send")}
-              style={{
-                flexShrink: 0,
-                alignSelf: "flex-end",
-                display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-                // Mobile: icon-only so the placeholder and draft keep the width.
-                ...(isMobile ? { width: 36, height: 36, padding: 0 } : { padding: "7px 14px" }),
-                background: (value.trim() || attachedImages.length) ? "var(--accent)" : "var(--bg-panel)",
-                border: "none",
-                borderRadius: 8,
-                color: (value.trim() || attachedImages.length) ? "var(--accent-contrast)" : "var(--text-dim)",
-                cursor: (value.trim() || attachedImages.length) ? "pointer" : "not-allowed",
-                fontSize: 13,
-                fontWeight: 600,
-                letterSpacing: "-0.01em",
-                boxShadow: (value.trim() || attachedImages.length) ? "0 1px 3px color-mix(in srgb, var(--accent) 25%, transparent)" : "none",
-                transition: "background 0.15s, box-shadow 0.15s",
-              }}
-            >
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="2" y1="7" x2="11" y2="7" />
-                <polyline points="7.5 3 12 7 7.5 11" />
-              </svg>
-              {!isMobile && t("chat.send")}
-            </button>
+            <>
+              {audioSettings.dictationEnabled && !compact && (
+                <button
+                  type="button"
+                  onClick={() => void handleDictationClick()}
+                  disabled={dictationBusy}
+                  aria-pressed={dictationPhase === "recording"}
+                  aria-busy={dictationBusy}
+                  title={dictationTitle}
+                  aria-label={dictationPhase === "recording" ? t("chat.dictationStop") : t("chat.dictationStart")}
+                  style={{
+                    flexShrink: 0,
+                    alignSelf: "flex-end",
+                    display: "grid",
+                    placeItems: "center",
+                    width: 36,
+                    height: 36,
+                    padding: 0,
+                    background: dictationPhase === "recording" ? "rgba(239,68,68,0.12)" : "var(--bg-panel)",
+                    border: `1px solid ${dictationPhase === "recording" ? "rgba(239,68,68,0.35)" : "var(--border)"}`,
+                    borderRadius: 8,
+                    color: dictationPhase === "recording" ? "var(--danger)" : "var(--text-muted)",
+                    cursor: dictationBusy ? "default" : "pointer",
+                    opacity: dictationBusy ? 0.55 : 1,
+                  }}
+                >
+                  <svg width={isMobile ? 18 : 17} height={isMobile ? 18 : 17} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="9" y="2" width="6" height="12" rx="3" />
+                    <path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v3M9 21h6" />
+                  </svg>
+                </button>
+              )}
+              <button
+                onClick={handleSend}
+                disabled={!value.trim() && !attachedImages.length}
+                title={t("chat.send")}
+                aria-label={t("chat.send")}
+                style={{
+                  flexShrink: 0,
+                  alignSelf: "flex-end",
+                  display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+                  // Mobile: icon-only so the placeholder and draft keep the width.
+                  ...(isMobile ? { width: 36, height: 36, padding: 0 } : { padding: "7px 14px" }),
+                  background: (value.trim() || attachedImages.length) ? "var(--accent)" : "var(--bg-panel)",
+                  border: "none",
+                  borderRadius: 8,
+                  color: (value.trim() || attachedImages.length) ? "var(--accent-contrast)" : "var(--text-dim)",
+                  cursor: (value.trim() || attachedImages.length) ? "pointer" : "not-allowed",
+                  fontSize: 13,
+                  fontWeight: 600,
+                  letterSpacing: "-0.01em",
+                  boxShadow: (value.trim() || attachedImages.length) ? "0 1px 3px color-mix(in srgb, var(--accent) 25%, transparent)" : "none",
+                  transition: "background 0.15s, box-shadow 0.15s",
+                }}
+              >
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="2" y1="7" x2="11" y2="7" />
+                  <polyline points="7.5 3 12 7 7.5 11" />
+                </svg>
+                {!isMobile && t("chat.send")}
+              </button>
+            </>
           )}
           </div>
         </div>
@@ -2769,6 +2946,16 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
         {bashMode && (
           <div className="text-xs px-2 py-1" style={{ color: bashExcluded ? "var(--text-muted)" : "var(--accent)", marginTop: 4 }}>
              {t("chat.shell")} · {bashExcluded ? t("chat.outputLocal") : t("chat.outputModel")}
+          </div>
+        )}
+
+        {(dictationStatusText || dictationError) && (
+          <div
+            role={dictationError ? "alert" : "status"}
+            className="text-xs px-2 py-1"
+            style={{ color: dictationError ? "var(--danger)" : "var(--text-muted)", marginTop: 4 }}
+          >
+            {dictationError ?? dictationStatusText}
           </div>
         )}
 
