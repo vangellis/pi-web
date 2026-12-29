@@ -56,11 +56,11 @@ export function formatRelativeTime(date: Date | string, locale: Locale, now = ne
   const target = date instanceof Date ? date : new Date(date);
   if (Number.isNaN(target.getTime())) return "";
   const diffMs = target.getTime() - now.getTime();
-  // The unit follows the rounded value: 59.6 s is "1 minute ago", not "60 seconds ago", and
-  // 23.5 h is "1 day ago", not "24 hours ago".
-  const [unit, divisor] = RELATIVE_TIME_UNITS.find(([, unitMs, limit]) => Math.abs(Math.round(diffMs / unitMs)) < limit)
+  // Round the magnitude so 23.5 h becomes one day in either direction.
+  const distanceMs = Math.abs(diffMs);
+  const [unit, divisor] = RELATIVE_TIME_UNITS.find(([, unitMs, limit]) => Math.round(distanceMs / unitMs) < limit)
     ?? RELATIVE_TIME_UNITS[RELATIVE_TIME_UNITS.length - 1];
-  const value = Math.round(diffMs / divisor);
+  const value = Math.sign(diffMs) * Math.round(distanceMs / divisor);
   return new Intl.RelativeTimeFormat(locale, { numeric: "always" }).format(value, unit);
 }
 
@@ -88,6 +88,7 @@ const SHORT_TIME_UNITS: Record<Locale, { now: string; minute: string; hour: stri
   ko: { now: "방금", minute: "분", hour: "시간", day: "일", week: "주", month: "개월", year: "년" },
   ru: { now: "сейчас", minute: "мин", hour: "ч", day: "д", week: "нед", month: "мес", year: "г" },
   ar: { now: "الآن", minute: " د", hour: " س", day: " ي", week: " أسبوع", month: " شهر", year: " سنة" },
+  fr: { now: "à l’instant", minute: " min", hour: " h", day: " j", week: " sem", month: " mois", year: " an" },
 };
 
 /**
