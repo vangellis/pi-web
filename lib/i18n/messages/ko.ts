@@ -145,6 +145,7 @@ export const koLocale: LocalePlugin = {
     "agents.maxConcurrentDescription": "메인 세션 하나에서 동시에 실행할 수 있는 최대 서브 에이전트 수입니다.",
     "agents.projectSettings": "프로젝트 설정: {path}",
     "agents.project": "프로젝트",
+    "agents.generalSettings": "일반 설정",
     "agents.inherited": "상속됨",
     "agents.overridesGlobal": "전역 재정의",
     "agents.reloading": "새로고침 중...",

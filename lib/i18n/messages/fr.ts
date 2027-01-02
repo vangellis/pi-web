@@ -145,6 +145,7 @@ export const frLocale: LocalePlugin = {
     "agents.maxConcurrentDescription": "Nombre maximum de prompts exécutés en même temps par session parente.",
     "agents.projectSettings": "Paramètres du projet : {path}",
     "agents.project": "Projet",
+    "agents.generalSettings": "Paramètres généraux",
     "agents.inherited": "Hérité",
     "agents.overridesGlobal": "Remplace le global",
     "agents.reloading": "Rechargement en cours...",

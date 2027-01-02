@@ -145,6 +145,7 @@ export const zhTWLocale: LocalePlugin = {
     "agents.maxConcurrentDescription": "每個父工作階段同時執行的最大任務數。",
     "agents.projectSettings": "專案設定：{path}",
     "agents.project": "專案",
+    "agents.generalSettings": "一般設定",
     "agents.inherited": "繼承",
     "agents.overridesGlobal": "覆寫全域",
     "agents.reloading": "正在重新載入...",

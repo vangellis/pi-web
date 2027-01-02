@@ -145,6 +145,7 @@ export const enMessages = {
   "agents.maxConcurrentDescription": "Maximum prompts running at once per parent session.",
   "agents.projectSettings": "Project settings: {path}",
   "agents.project": "Project",
+  "agents.generalSettings": "General settings",
   "agents.inherited": "Inherited",
   "agents.overridesGlobal": "Overrides global",
   "agents.reloading": "Reloading...",

@@ -145,6 +145,7 @@ export const zhCNLocale: LocalePlugin = {
     "agents.maxConcurrentDescription": "每个父会话同时运行的最大任务数。",
     "agents.projectSettings": "项目设置：{path}",
     "agents.project": "项目",
+    "agents.generalSettings": "常规设置",
     "agents.inherited": "继承",
     "agents.overridesGlobal": "覆盖全局",
     "agents.reloading": "正在重新加载...",

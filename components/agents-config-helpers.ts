@@ -54,7 +54,7 @@ export function profileModelBase(reference: string, isListed: (reference: string
 
 /** Project choices for the Agents panel: the open project first, then known roots once each. */
 export function projectSelectOptions(current: string, roots: readonly string[]): string[] {
-  return [...new Set([current, ...roots.filter((root) => root.length > 0)])];
+  return [...new Set([current, ...roots].filter((root) => root.length > 0))];
 }
 
 export function profileKey(profile: Pick<SubagentProfile, "scope" | "name">): string {

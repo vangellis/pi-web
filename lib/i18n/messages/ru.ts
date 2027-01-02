@@ -145,6 +145,7 @@ export const ruLocale: LocalePlugin = {
     "agents.maxConcurrentDescription": "Максимум промптов, выполняемых одновременно в родительском сеансе.",
     "agents.projectSettings": "Настройки проекта: {path}",
     "agents.project": "Проект",
+    "agents.generalSettings": "Общие настройки",
     "agents.inherited": "Наследуется",
     "agents.overridesGlobal": "Переопределяет глобальный",
     "agents.reloading": "Перезагрузка…",

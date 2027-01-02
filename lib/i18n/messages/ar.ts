@@ -145,6 +145,7 @@ export const arLocale: LocalePlugin = {
     "agents.maxConcurrentDescription": "الحد الأقصى للموجّهات التي تعمل في وقت واحد لكل جلسة أصل.",
     "agents.projectSettings": "إعدادات المشروع: {path}",
     "agents.project": "المشروع",
+    "agents.generalSettings": "الإعدادات العامة",
     "agents.inherited": "موروث",
     "agents.overridesGlobal": "يتجاوز العام",
     "agents.reloading": "جارٍ إعادة التحميل...",

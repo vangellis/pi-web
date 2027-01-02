@@ -146,12 +146,14 @@ test("editor draft keeps ext: tool selectors and named list selections for the p
 test("project choices keep the open project first and drop duplicates", () => {
   assert.deepEqual(projectSelectOptions("/b", ["/a", "/b", "", "/c"]), ["/b", "/a", "/c"]);
   assert.deepEqual(projectSelectOptions("/a", []), ["/a"]);
+  assert.deepEqual(projectSelectOptions("", ["/a", ""]), ["/a"]);
 });
 
 test("Settings picks a project and marks inherited and overriding profiles", () => {
-  assert.match(source, /projectSelectOptions\(activeCwd, projectRoots\)/);
+  assert.match(source, /projectSelectOptions\(activeCwd \|\| cwd, projectRoots\)/);
   assert.match(source, /agents\.projectSettings/);
   assert.match(source, /agents\.overridesGlobal/);
   assert.match(source, /agents\.inherited/);
+  assert.match(source, /agents\.generalSettings/);
   assert.doesNotMatch(source, /agents\.projectProfiles|toggleProjectActive|projectDisabledProfiles/);
 });
