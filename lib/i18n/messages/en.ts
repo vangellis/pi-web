@@ -10,7 +10,7 @@ export const enMessages = {
   "common.models": "Models",
   "common.skills": "Skills",
   "common.agents": "Sub-agents",
-  "common.plugins": "Plugins",
+  "common.plugins": "Plugins & extensions",
   "common.settings": "Settings",
   "settings.title": "Settings",
   "settings.general": "General",

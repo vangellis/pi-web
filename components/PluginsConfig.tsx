@@ -547,6 +547,7 @@ function StandaloneExtensionDetail({
 }) {
   const { t } = useI18n();
   const status = extension.enabled ? "loaded" : "disabled";
+  const description = extension.description?.trim();
   const busy = (busyKey?.endsWith(extensionKey(extension)) || busyKey?.startsWith("bulk:")) ?? false;
   const reloadBusy = busyKey === "reload";
   const reloadReasonId = useId();
@@ -583,6 +584,11 @@ function StandaloneExtensionDetail({
         )}
       </div>
       <ConfigDetailGrid>
+        {description && (
+          <ConfigDetailGridRow label={t("i18n.description")}>
+            {description}
+          </ConfigDetailGridRow>
+        )}
         <ConfigDetailGridRow
           label={t("i18n.status")}
           tone="plain"
@@ -982,7 +988,7 @@ export function PluginsConfig({
                           <ConfigSidebarItem
                             key={key}
                             active={!addMode && selected === key}
-                            title={extension.path}
+                            title={extension.description?.trim() || extension.path}
                             onClick={() => {
                               setSelected(key);
                               setAddMode(false);

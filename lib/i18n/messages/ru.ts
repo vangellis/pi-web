@@ -10,7 +10,7 @@ export const ruLocale: LocalePlugin = {
     "common.models": "Модели",
     "common.skills": "Навыки",
     "common.agents": "Субагенты",
-    "common.plugins": "Плагины",
+    "common.plugins": "Плагины и расширения",
     "common.settings": "Настройки",
     "settings.title": "Настройки",
     "settings.general": "Общие",

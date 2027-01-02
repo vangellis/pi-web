@@ -10,7 +10,7 @@ export const arLocale: LocalePlugin = {
     "common.models": "النماذج",
     "common.skills": "المهارات",
     "common.agents": "Agents فرعية",
-    "common.plugins": "المكوّنات الإضافية",
+    "common.plugins": "المكونات الإضافية والامتدادات",
     "common.settings": "الإعدادات",
     "settings.title": "الإعدادات",
     "settings.general": "عام",

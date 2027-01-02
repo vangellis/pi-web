@@ -15,6 +15,7 @@ import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security"
 import { getProjectTrustStatus } from "@/lib/project-trust";
 import { isPluginSourceCheckable, toPluginScope } from "@/lib/plugin-updates";
 import { invalidateModelRuntimeWithExtensions } from "@/lib/model-runtime";
+import { readExtensionDescriptionFile } from "@/lib/extension-description";
 import type {
   PluginDiagnostic,
   PluginPackageInfo,
@@ -391,12 +392,16 @@ function collectResources(paths: ResolvedPaths): {
   for (const resource of paths.themes) collectResource(resource, "themes", countsByPackage, resourcesByPackage, totals);
   const standaloneExtensions = paths.extensions
     .filter((resource) => resource.metadata.origin === "top-level")
-    .map((resource): PluginStandaloneExtensionInfo => ({
-      ...toResourceInfo(resource, "extension"),
-      kind: "extension",
-      scope: toPluginScope(resource.metadata.scope),
-      enabled: resource.enabled,
-    }));
+    .map((resource): PluginStandaloneExtensionInfo => {
+      const description = readExtensionDescriptionFile(resource.path);
+      return {
+        ...toResourceInfo(resource, "extension"),
+        kind: "extension",
+        scope: toPluginScope(resource.metadata.scope),
+        enabled: resource.enabled,
+        ...(description ? { description } : {}),
+      };
+    });
   totals.extensions += standaloneExtensions.filter((extension) => extension.enabled).length;
   return { countsByPackage, resourcesByPackage, standaloneExtensions, totals };
 }

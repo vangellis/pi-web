@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { createJiti } from "jiti";
 
@@ -25,4 +26,11 @@ test("switching a group off leaves an enabled filtered package on and says so", 
   const withFiltered = [...packages, { source: "npm:filtered-on", scope: "global", disabled: false, filtered: true }];
   assert.deepEqual(packagesToSwitch(withFiltered, false).map((pkg) => pkg.source), ["npm:global-on", "npm:project-on"]);
   assert.deepEqual(filteredPackagesKeptOn(withFiltered).map((pkg) => pkg.source), ["npm:filtered-on"]);
+});
+
+
+test("standalone extension details show the file's description", async () => {
+  const source = await readFile(new URL("./PluginsConfig.tsx", import.meta.url), "utf8");
+  assert.match(source, /extension\.description/);
+  assert.match(source, /label=\{t\("i18n\.description"\)\}/);
 });

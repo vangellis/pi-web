@@ -10,7 +10,7 @@ export const koLocale: LocalePlugin = {
     "common.models": "모델",
     "common.skills": "스킬",
     "common.agents": "서브 에이전트",
-    "common.plugins": "플러그인",
+    "common.plugins": "플러그인 및 확장",
     "common.settings": "설정",
     "settings.title": "설정",
     "settings.general": "일반",

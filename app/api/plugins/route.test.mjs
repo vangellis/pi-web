@@ -20,7 +20,7 @@ process.env.HOME = join(root, "home");
 process.env.USERPROFILE = join(root, "home");
 await mkdir(join(agentDir, "extensions"), { recursive: true });
 await mkdir(cwd);
-await writeFile(join(agentDir, "extensions", "rtk.ts"), "export default () => {};\n");
+await writeFile(join(agentDir, "extensions", "rtk.ts"), "// Static checks before review.\nexport default () => {};\n");
 
 const jiti = createJiti(import.meta.url, { alias: { "@": process.cwd() } });
 const { allowFileRoot } = await jiti.import("../../../lib/file-access.ts");
@@ -49,6 +49,7 @@ test("lists auto-discovered top-level extensions", async () => {
     relativePath: "extensions/rtk.ts",
     scope: "global",
     enabled: true,
+    description: "Static checks before review.",
   }]);
   assert.equal(body.totals.extensions, 1);
 });

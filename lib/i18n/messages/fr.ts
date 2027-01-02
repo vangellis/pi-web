@@ -10,7 +10,7 @@ export const frLocale: LocalePlugin = {
     "common.models": "Modèles",
     "common.skills": "Skills",
     "common.agents": "Sub-agents",
-    "common.plugins": "Plugins",
+    "common.plugins": "Plugins et extensions",
     "common.settings": "Réglages",
     "settings.title": "Réglages",
     "settings.general": "Général",

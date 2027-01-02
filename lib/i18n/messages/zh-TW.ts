@@ -10,7 +10,7 @@ export const zhTWLocale: LocalePlugin = {
     "common.models": "模型",
     "common.skills": "技能",
     "common.agents": "子代理",
-    "common.plugins": "外掛",
+    "common.plugins": "外掛與擴充",
     "common.settings": "設定",
     "settings.title": "設定",
     "settings.general": "一般",

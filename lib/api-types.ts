@@ -905,6 +905,8 @@ export interface PluginStandaloneExtensionInfo extends PluginResourceInfo {
   kind: "extension";
   scope: PluginScope;
   enabled: boolean;
+  /** Leading comment of the extension file, when it has one. */
+  description?: string;
 }
 
 export type PluginUpdateState =
