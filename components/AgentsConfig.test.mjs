@@ -14,6 +14,7 @@ const {
   extensionToolOptions,
   pluginExtensionOptions,
   profileModelBase,
+  projectSelectOptions,
   toggleExtensionGrant,
   toggleExtensionTool,
   unrepresentedExtensionSelectors,
@@ -142,7 +143,15 @@ test("editor draft keeps ext: tool selectors and named list selections for the p
 
 
 
-test("Settings names the project instead of the removed project activation block", () => {
+test("project choices keep the open project first and drop duplicates", () => {
+  assert.deepEqual(projectSelectOptions("/b", ["/a", "/b", "", "/c"]), ["/b", "/a", "/c"]);
+  assert.deepEqual(projectSelectOptions("/a", []), ["/a"]);
+});
+
+test("Settings picks a project and marks inherited and overriding profiles", () => {
+  assert.match(source, /projectSelectOptions\(activeCwd, projectRoots\)/);
   assert.match(source, /agents\.projectSettings/);
+  assert.match(source, /agents\.overridesGlobal/);
+  assert.match(source, /agents\.inherited/);
   assert.doesNotMatch(source, /agents\.projectProfiles|toggleProjectActive|projectDisabledProfiles/);
 });

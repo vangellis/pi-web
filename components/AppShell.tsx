@@ -1960,6 +1960,18 @@ export function AppShell() {
     },
   );
   const projectTrustCwd = selectedSession?.cwd ?? effectiveNewSessionCwd;
+  const settingsProjectRoots = useMemo(() => {
+    const newest = new Map<string, string>();
+    for (const session of sessionCatalog) {
+      const root = session.projectRoot ?? session.cwd;
+      if (!root) continue;
+      const previous = newest.get(root);
+      if (previous === undefined || session.modified.localeCompare(previous) > 0) newest.set(root, session.modified);
+    }
+    return [...newest.entries()]
+      .sort((left, right) => right[1].localeCompare(left[1]))
+      .map(([root]) => root);
+  }, [sessionCatalog]);
   const hasRecentProjects = useMemo(
     () => sessionCatalog.some((session) => Boolean(session.projectRoot ?? session.cwd)),
     [sessionCatalog],
@@ -3634,6 +3646,7 @@ export function AppShell() {
         }}
         onSessionReloaded={() => setSessionKey((key) => key + 1)}
         projectTrust={projectTrust}
+        projectRoots={settingsProjectRoots}
         onOpenTrustDialog={openProjectTrustDialog}
         onProjectTrustChanged={handleProjectTrustChanged}
         onOpenFile={(filePath, target) => {

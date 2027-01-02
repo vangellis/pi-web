@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import type { PluginsResponse, ProjectTrustStatus, SkillsResponse, SubagentProfilesResponse, SubagentSettingsResponse, SubagentToolsResponse } from "@/lib/api-types";
@@ -15,6 +15,7 @@ import {
   pluginExtensionOptions,
   profileKey,
   profileModelBase,
+  projectSelectOptions,
   toggleExtensionTool,
   unrepresentedExtensionSelectors,
   withSortedTools,
@@ -139,6 +140,7 @@ function Toggle({ checked, disabled, label, title, onChange }: { checked: boolea
 
 export function AgentsConfig({
   cwd,
+  projectRoots = [],
   sessionId = null,
   onClose,
   onReloaded,
@@ -147,6 +149,7 @@ export function AgentsConfig({
   onDirtyChange,
 }: {
   cwd: string;
+  projectRoots?: readonly string[];
   sessionId?: string | null;
   onClose: () => void;
   onReloaded?: () => void;
@@ -158,6 +161,8 @@ export function AgentsConfig({
 }) {
   const isMobile = useIsMobile();
   const { t } = useI18n();
+  const [activeCwd, setActiveCwd] = useState(cwd);
+  const loadVersionRef = useRef(0);
   const [profiles, setProfiles] = useState<SubagentProfile[]>([]);
   const [modelOptions, setModelOptions] = useState<ModelsData["modelList"]>([]);
   const [modelsLoading, setModelsLoading] = useState(true);
@@ -191,6 +196,14 @@ export function AgentsConfig({
     () => profiles.find((profile) => profileKey(profile) === selectedKey) ?? null,
     [profiles, selectedKey],
   );
+  const projectOptions = useMemo(
+    () => projectSelectOptions(activeCwd, projectRoots),
+    [activeCwd, projectRoots],
+  );
+  const globalProfileNames = useMemo(
+    () => new Set(profiles.filter((profile) => profile.scope === "global").map((profile) => profile.name.toLowerCase())),
+    [profiles],
+  );
   const modelSelectorOptions = useMemo(() => modelOptions.map((model) => ({
     provider: model.provider,
     providerName: model.providerName,
@@ -210,14 +223,16 @@ export function AgentsConfig({
   const confirmDiscardDraft = () => !dirty || window.confirm(t("settings.discardChanges"));
 
   const loadProfiles = useCallback(async (preferredKey?: string) => {
+    const version = ++loadVersionRef.current;
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch(`/api/subagents/profiles?cwd=${encodeURIComponent(cwd)}`, { cache: "no-store" });
+      const response = await fetch(`/api/subagents/profiles?cwd=${encodeURIComponent(activeCwd)}`, { cache: "no-store" });
       const data = await readJsonOrThrow<Partial<SubagentProfilesResponse>>(response);
+      if (loadVersionRef.current !== version) return;
       const next = data.profiles ?? [];
       setProfiles(next);
-      const rememberedKey = preferredKey ?? getLastSettingsSelection("agents", cwd);
+      const rememberedKey = preferredKey ?? getLastSettingsSelection("agents", activeCwd);
       const chosen = next.find((profile) => profileKey(profile) === rememberedKey)
         ?? next.find((profile) => profile.scope === "project")
         ?? next.find((profile) => profile.scope === "global")
@@ -230,15 +245,21 @@ export function AgentsConfig({
         if (isWritableScope(chosen.scope)) setTargetScope(chosen.scope);
       }
     } catch (cause) {
+      if (loadVersionRef.current !== version) return;
       setError(errorMessage(cause));
     } finally {
-      setLoading(false);
+      if (loadVersionRef.current === version) setLoading(false);
     }
-  }, [cwd]);
+  }, [activeCwd]);
 
   useEffect(() => {
     void loadProfiles();
   }, [loadProfiles]);
+
+  useEffect(() => {
+    if (activeCwd === cwd) return;
+    setReloadNeeded(false);
+  }, [activeCwd, cwd]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -265,8 +286,8 @@ export function AgentsConfig({
   }, []);
 
   useEffect(() => {
-    if (selectedKey) setLastSettingsSelection("agents", selectedKey, cwd);
-  }, [cwd, selectedKey]);
+    if (selectedKey) setLastSettingsSelection("agents", selectedKey, activeCwd);
+  }, [activeCwd, selectedKey]);
 
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -285,7 +306,7 @@ export function AgentsConfig({
     setModelsError(null);
     void (async () => {
       try {
-        const response = await fetch(`/api/models?cwd=${encodeURIComponent(cwd)}`, { signal: controller.signal });
+        const response = await fetch(`/api/models?cwd=${encodeURIComponent(activeCwd)}`, { signal: controller.signal });
         const data = await readJsonOrThrow<Partial<ModelsData>>(response);
         setModelOptions(data.modelList ?? []);
         setModelsError(data.modelError ?? null);
@@ -297,7 +318,7 @@ export function AgentsConfig({
       }
     })();
     return () => controller.abort();
-  }, [cwd, trustKey]);
+  }, [activeCwd, trustKey]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -306,9 +327,9 @@ export function AgentsConfig({
     void (async () => {
       try {
         const [skillsResponse, pluginsResponse, toolsResponse] = await Promise.all([
-          fetch(`/api/skills?cwd=${encodeURIComponent(cwd)}`, { cache: "no-store", signal: controller.signal }),
-          fetch(`/api/plugins?cwd=${encodeURIComponent(cwd)}`, { cache: "no-store", signal: controller.signal }),
-          fetch(`/api/subagents/tools?cwd=${encodeURIComponent(cwd)}`, { cache: "no-store", signal: controller.signal }),
+          fetch(`/api/skills?cwd=${encodeURIComponent(activeCwd)}`, { cache: "no-store", signal: controller.signal }),
+          fetch(`/api/plugins?cwd=${encodeURIComponent(activeCwd)}`, { cache: "no-store", signal: controller.signal }),
+          fetch(`/api/subagents/tools?cwd=${encodeURIComponent(activeCwd)}`, { cache: "no-store", signal: controller.signal }),
         ]);
         const skillsData = await readJsonOrThrow<Partial<SkillsResponse>>(skillsResponse);
         const pluginsData = await readJsonOrThrow<Partial<PluginsResponse>>(pluginsResponse);
@@ -327,11 +348,11 @@ export function AgentsConfig({
       }
     })();
     return () => controller.abort();
-  }, [cwd, trustKey]);
+  }, [activeCwd, trustKey]);
 
   useEffect(() => {
     setSessionToolOptions([]);
-    if (!sessionId) return;
+    if (!sessionId || activeCwd !== cwd) return;
     const controller = new AbortController();
     void sendAgentCommand<SessionToolEntry[]>(sessionId, { type: "get_tools" }, { signal: controller.signal })
       .then((tools) => {
@@ -341,7 +362,7 @@ export function AgentsConfig({
         if (!controller.signal.aborted) setSessionToolOptions([]);
       });
     return () => controller.abort();
-  }, [cwd, sessionId]);
+  }, [activeCwd, cwd, sessionId]);
 
   const selectProfile = (profile: SubagentProfile) => {
     if (!confirmDiscardDraft()) return;
@@ -391,7 +412,7 @@ export function AgentsConfig({
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          cwd,
+          cwd: activeCwd,
           scope: targetScope,
           // `null` tells the server the named list is cleared to its "all" mode.
           profile: {
@@ -422,7 +443,7 @@ export function AgentsConfig({
       const response = await fetch("/api/subagents/profiles", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cwd, scope: selected.scope, name: selected.name }),
+        body: JSON.stringify({ cwd: activeCwd, scope: selected.scope, name: selected.name }),
       });
       await readJsonOrThrow(response);
       await loadProfiles();
@@ -442,7 +463,7 @@ export function AgentsConfig({
       ? `~/.pi/agent/agents/${draft.name || "..."}.md`
       : `./.pi/agents/${draft.name || "..."}.md`
     : selected
-      ? displayProfilePath(selected, cwd) ?? t("agents.builtinPath")
+      ? displayProfilePath(selected, activeCwd) ?? t("agents.builtinPath")
       : "";
   const fullPath = creating ? displayedPath : selected?.filePath ?? displayedPath;
   const isListedModel = (reference: string) => modelOptions.some((model) => `${model.provider}/${model.id}` === reference);
@@ -563,7 +584,7 @@ export function AgentsConfig({
       const response = await fetch("/api/subagents/profiles", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cwd, scope: selected.scope, name: selected.name, enabled }),
+        body: JSON.stringify({ cwd: activeCwd, scope: selected.scope, name: selected.name, enabled }),
       });
       const data = await readJsonOrThrow<{ profile?: SubagentProfile }>(response);
       if (!data.profile) throw new Error(`HTTP ${response.status}`);
@@ -629,8 +650,38 @@ export function AgentsConfig({
     }
   };
 
+  const changeProject = (nextCwd: string): boolean => {
+    if (nextCwd === activeCwd) return true;
+    if (!confirmDiscardDraft()) return false;
+    setActiveCwd(nextCwd);
+    setSelectedKey(getLastSettingsSelection("agents", nextCwd));
+    setProfiles([]);
+    setMode("view");
+    setError(null);
+    setSavedOk(false);
+    setReloadNeeded(false);
+    return true;
+  };
+
   return (
-    <ConfigPanelShell embedded={embedded} title={t("common.agents")} subtitle={t("agents.projectSettings", { path: shortenPath(cwd) })} closeLabel={t("agents.close")} onClose={onClose}>
+    <ConfigPanelShell embedded={embedded} title={t("common.agents")} subtitle={t("agents.projectSettings", { path: shortenPath(activeCwd) })} closeLabel={t("agents.close")} onClose={onClose}>
+      <div className="agents-project-setting">
+        <label htmlFor="agents-project-select">{t("agents.project")}</label>
+        <select
+          id="agents-project-select"
+          aria-label={t("agents.project")}
+          value={activeCwd}
+          disabled={saving || toggling}
+          title={activeCwd}
+          onChange={(event) => {
+            if (!changeProject(event.target.value)) event.target.value = activeCwd;
+          }}
+        >
+          {projectOptions.map((root) => (
+            <option key={root} value={root}>{shortenPath(root)}</option>
+          ))}
+        </select>
+      </div>
       <div className="agents-feature-setting">
         <div className="agents-feature-copy">
           <strong>{t("agents.builtInTitle")}</strong>
@@ -678,6 +729,7 @@ export function AgentsConfig({
                     <ConfigSidebarGroupLabel>{t(`agents.scope.${scope}`)}</ConfigSidebarGroupLabel>
                     {scopedProfiles.map((profile) => {
                       const overridden = isSubagentProfileOverridden(profile, profiles);
+                      const overridesGlobal = profile.scope === "project" && globalProfileNames.has(profile.name.toLowerCase());
                       return (
                         <ConfigSidebarItem
                           key={profileKey(profile)}
@@ -687,6 +739,8 @@ export function AgentsConfig({
                           <ConfigStatusDot active={profile.enabled} />
                           <ConfigSidebarText className={`is-grow${profile.enabled ? "" : " is-muted"}`}>{profile.displayName}</ConfigSidebarText>
                           {overridden && <span className="agents-overridden-label">{t("agents.overridden")}</span>}
+                          {overridesGlobal && <span className="agents-overridden-label">{t("agents.overridesGlobal")}</span>}
+                          {profile.scope === "global" && !overridden && <span className="agents-overridden-label">{t("agents.inherited")}</span>}
                         </ConfigSidebarItem>
                       );
                     })}
@@ -727,6 +781,12 @@ export function AgentsConfig({
                         <>
                           {displayedScope && (
                             <ConfigScopeTag scope={displayedScope}>{t(`agents.scope.${displayedScope}`)}</ConfigScopeTag>
+                          )}
+                          {selected?.scope === "project" && globalProfileNames.has(selected.name.toLowerCase()) && (
+                            <span className="agents-overridden-label">{t("agents.overridesGlobal")}</span>
+                          )}
+                          {selected?.scope === "global" && !isSubagentProfileOverridden(selected, profiles) && (
+                            <span className="agents-overridden-label">{t("agents.inherited")}</span>
                           )}
                           <span title={fullPath} className="config-detail-path">
                             {displayedPath}
