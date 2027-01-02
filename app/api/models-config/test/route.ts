@@ -12,7 +12,7 @@ import { oneShotCacheRetention } from "@/lib/one-shot-request";
 
 export const dynamic = "force-dynamic";
 
-const TEST_TIMEOUT_MS = 20_000;
+const TEST_TIMEOUT_MS = 120_000;
 
 function getAssistantText(message: AssistantMessage): string {
   return message.content
@@ -95,7 +95,7 @@ export async function POST(req: Request) {
       if (message.stopReason === "error" || message.stopReason === "aborted") {
         return NextResponse.json({
           ok: false,
-          error: message.errorMessage ?? (controller.signal.aborted ? "Test timed out" : "Model returned an error"),
+          error: controller.signal.aborted ? "Test timed out" : message.errorMessage ?? "Model returned an error",
           latencyMs,
           status,
         });

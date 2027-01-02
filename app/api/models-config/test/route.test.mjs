@@ -115,3 +115,10 @@ test("Test model runs a `!command` key once", { skip: process.platform === "win3
   assert.equal(result.ok, true, result.error);
   assert.equal(await readFile(counter, "utf8"), "x");
 });
+
+test("Test model allows a slow local model server to answer", async () => {
+  const source = await readFile(new URL("./route.ts", import.meta.url), "utf8");
+  const match = source.match(/const TEST_TIMEOUT_MS = ([\d_]+);/);
+  assert.ok(match, "TEST_TIMEOUT_MS is declared");
+  assert.ok(Number(match[1].replaceAll("_", "")) >= 120_000, "the probe waits long enough for a busy local model server");
+});
