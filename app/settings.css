@@ -3499,3 +3499,114 @@ select.mcp-add-input {
     }
   }
 }
+
+/* Settings › Project dashboard: one block per card with its visibility, Fill
+   switch and editable fill prompt. */
+.dashboard-settings-card {
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.dashboard-settings-prompt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dashboard-settings-reset {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.dashboard-settings-reset:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.dashboard-settings-prompt {
+  height: auto;
+  min-height: 104px;
+  padding: 7px 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.dashboard-settings-prompt:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Settings › Telegram: three integration variants and their credential fields. */
+.telegram-mode-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.telegram-mode-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-panel);
+  cursor: pointer;
+}
+
+.telegram-mode-option:hover {
+  background: var(--bg-hover);
+}
+
+.telegram-mode-option:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--bg-selected);
+}
+
+.telegram-mode-option:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.telegram-mode-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.telegram-mode-title {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.telegram-mode-option:has(input:checked) .telegram-mode-title {
+  color: var(--accent);
+}
+
+.telegram-mode-desc {
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.telegram-session-input {
+  height: auto;
+  min-height: 72px;
+  padding: 7px 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+  resize: vertical;
+}

@@ -149,6 +149,10 @@ export interface SessionTreeProps {
   onDeleteCancel(): void;
   /** A group's "+": a new session in that project at once, or the folder picker when its folder is gone (focus back to `opener` on Cancel). */
   onGroupNew(project: SidebarProject, opener: HTMLElement): void;
+  /** Picking a project's name opens its dashboard; the chevron is only the fold control. */
+  onOpenProjectDashboard?(project: SidebarProject): void;
+  /** Project whose dashboard is open: its group header is the selected row. */
+  highlightedProjectKey?: string | null;
   onGroupMenu(project: SidebarProject, opener: HTMLElement): void;
   /** A right-click (or the context-menu key) on a group's header. */
   onGroupContextMenu(project: SidebarProject, event: ReactMouseEvent): void;
@@ -211,6 +215,7 @@ export function SessionTree(props: SessionTreeProps): ReactNode {
     renamingProjectKey,
     confirmDeleteRootId,
     activeMenuRowKey,
+    highlightedProjectKey = null,
     reveal,
     visible = true,
   } = props;
@@ -482,7 +487,17 @@ export function SessionTree(props: SessionTreeProps): ReactNode {
                 );
               }
               if (row.kind === "archive-group") {
-                return <ArchiveGroupRowView key={row.key} row={row} top={top} height={height} menuOpen={menuOpen} handlers={handlersRef} />;
+                return (
+                  <ArchiveGroupRowView
+                    key={row.key}
+                    row={row}
+                    top={top}
+                    height={height}
+                    menuOpen={menuOpen}
+                    highlighted={row.project.key === highlightedProjectKey}
+                    handlers={handlersRef}
+                  />
+                );
               }
               if (row.kind === "group") {
                 const renaming = row.project.key === renamingProjectKey;
@@ -494,6 +509,7 @@ export function SessionTree(props: SessionTreeProps): ReactNode {
                     height={height}
                     menuOpen={menuOpen}
                     renaming={renaming}
+                    highlighted={row.project.key === highlightedProjectKey}
                     // A header that is a name field is no handle to drag.
                     canDrag={canMoveGroups && !renaming && groupsPerBand[row.project.pinned ? "pinned" : "other"] > 1}
                     dragPhase={dragView?.projectKey === row.project.key ? dragView.phase : null}
@@ -519,6 +535,8 @@ export function SessionTree(props: SessionTreeProps): ReactNode {
         <div ref={ghostRef} className="session-tree-row session-tree-group session-tree-drag-ghost" aria-hidden="true">
           <span className="session-tree-group-toggle">
             <ChevronIcon size={12} strokeWidth={3} className={`session-tree-chevron${ghostRow.expanded ? " is-open" : ""}`} />
+          </span>
+          <span className="session-tree-group-label">
             <span className="session-tree-group-name">{ghostProject.name}</span>
             {ghostProject.pinned && <PinIcon size={10} className="session-tree-group-pin" />}
           </span>
@@ -938,6 +956,7 @@ const GroupRowView = memo(function GroupRowView({
   height,
   menuOpen,
   renaming,
+  highlighted,
   canDrag,
   dragPhase,
   drag,
@@ -950,6 +969,8 @@ const GroupRowView = memo(function GroupRowView({
   menuOpen: boolean;
   /** The header is a field for the project's display name. */
   renaming: boolean;
+  /** The project's dashboard is open: the header takes the selected row fill. */
+  highlighted: boolean;
   /** Its band has another group to move it past. */
   canDrag: boolean;
   /** This group is picked up by a long-press, or being dragged. */
@@ -963,6 +984,7 @@ const GroupRowView = memo(function GroupRowView({
   const className = [
     "session-tree-row session-tree-group",
     project.current ? "is-current" : "",
+    highlighted ? "is-selected" : "",
     menuOpen ? "is-active" : "",
     dragPhase === "armed" ? "is-drag-armed" : "",
   ].filter(Boolean).join(" ");
@@ -1014,13 +1036,23 @@ const GroupRowView = memo(function GroupRowView({
         type="button"
         className="session-tree-group-toggle"
         aria-expanded={expanded}
+        aria-label={project.name}
         title={project.root}
         onClick={(event) => handlers.current.onToggleGroup(project.key, event.altKey)}
       >
-        {/* A section header, not one more row: the chevron leads in a
-            column of its own, so the name starts where the session titles
-            below it do and every header's chevron lines up. */}
+        {/* Only the chevron folds the project; its name and the row around it
+            do not, so picking a project never hides its sessions. */}
         <ChevronIcon size={12} strokeWidth={3} className={`session-tree-chevron${expanded ? " is-open" : ""}`} />
+      </button>
+      <button
+        type="button"
+        className="session-tree-group-label"
+        title={project.root}
+        onClick={(event) => {
+          event.stopPropagation();
+          handlers.current.onOpenProjectDashboard?.(project);
+        }}
+      >
         <span className="session-tree-group-name">{project.name}</span>
         {project.pinned && <PinIcon size={10} className="session-tree-group-pin" label={t("sidebar.pinnedProject")} />}
         {!expanded && <ActivitySummary running={row.running} awaiting={row.awaiting} unread={row.unread} t={t} />}
@@ -1207,12 +1239,14 @@ const ArchiveGroupRowView = memo(function ArchiveGroupRowView({
   top,
   height,
   menuOpen,
+  highlighted,
   handlers,
 }: {
   row: Extract<SidebarRow, { kind: "archive-group" }>;
   top: number;
   height: number;
   menuOpen: boolean;
+  highlighted: boolean;
   handlers: Handlers;
 }) {
   const { t } = useI18n();
@@ -1220,6 +1254,7 @@ const ArchiveGroupRowView = memo(function ArchiveGroupRowView({
   const className = [
     "session-tree-row session-tree-group session-tree-archive-group",
     project.current ? "is-current" : "",
+    highlighted ? "is-selected" : "",
     menuOpen ? "is-active" : "",
   ].filter(Boolean).join(" ");
   return (
@@ -1233,10 +1268,21 @@ const ArchiveGroupRowView = memo(function ArchiveGroupRowView({
         type="button"
         className="session-tree-group-toggle"
         aria-expanded={expanded}
+        aria-label={project.name}
         title={project.root}
         onClick={(event) => handlers.current.onToggleArchiveGroup?.(project.key, event.altKey)}
       >
         <ChevronIcon size={12} strokeWidth={3} className={`session-tree-chevron${expanded ? " is-open" : ""}`} />
+      </button>
+      <button
+        type="button"
+        className="session-tree-group-label"
+        title={project.root}
+        onClick={(event) => {
+          event.stopPropagation();
+          handlers.current.onOpenProjectDashboard?.(project);
+        }}
+      >
         <span className="session-tree-group-name">{project.name}</span>
         <span className="session-tree-archive-group-count">· {row.count}</span>
       </button>

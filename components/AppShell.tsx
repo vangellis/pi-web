@@ -118,6 +118,7 @@ const SystemPromptPanel = dynamic(() => loadPagePart(() => import("./SystemPromp
 const ToolDefinitionsPanel = dynamic(() => loadPagePart(() => import("./ToolDefinitionsPanel").then((mod) => mod.ToolDefinitionsPanel)), { ssr: false });
 const DebugPanel = dynamic(() => loadPagePart(() => import("./DebugPanel").then((mod) => mod.DebugPanel)), { ssr: false });
 const TerminalPanel = dynamic(() => loadPagePart(() => import("./TerminalPanel").then((mod) => mod.TerminalPanel)), { ssr: false });
+const ProjectDashboard = dynamic(() => loadPagePart(() => import("./ProjectDashboard").then((mod) => mod.ProjectDashboard)), { ssr: false });
 
 type SessionCopyField = "file" | "id" | "projectDir" | "gitBranch" | "gitWorktree";
 type AutoNameStatus =
@@ -433,6 +434,8 @@ export function AppShell() {
   const chatInputRef = useRef<ChatInputHandle | null>(null);
   // `/side <prompt>`: the text that seeds the side chat's composer, until its panel consumes it.
   const [sideChatPrompts, setSideChatPrompts] = useState<Record<string, string>>({});
+  // A fresh session opened from a dashboard action: its prompt is sent once the composer mounts.
+  const [dashboardSessionPrompt, setDashboardSessionPrompt] = useState<{ draftId: string; prompt: string } | null>(null);
   const topBarRef = useRef<HTMLDivElement>(null);
   const agentStripRef = useRef<HTMLDivElement>(null);
   const mobileToolbarRef = useRef<HTMLDivElement>(null);
@@ -721,6 +724,8 @@ export function AppShell() {
   const [terminalsRestored, setTerminalsRestored] = useState(false);
   // Subagent tabs remain open within a project; side tabs follow their main session.
   const [agentTabs, setAgentTabs] = useState<{ sessionId: string; label: string; side?: boolean }[]>([]);
+  // The main pane's project dashboard view; null shows the chat/new-session interface.
+  const [mainDashboard, setMainDashboard] = useState<{ key: string; root: string; name: string; refreshKey: number } | null>(null);
   const sideTabOwnerRef = useRef<string | null>(null);
   const sideTabsReadyRef = useRef(false);
   const sideTabsSavedOnWorkspaceSwitchRef = useRef(false);
@@ -1070,6 +1075,7 @@ export function AppShell() {
     projectRoot?: string | null,
     projectKey?: string | null,
   ) => {
+    setMainDashboard(null);
     invalidateWorkspaceRestore();
     const currentFreshCwd = newSessionCwd ?? activeCwd;
     setActiveCwd(cwd);
@@ -1133,6 +1139,8 @@ export function AppShell() {
   }, [activeCwd, changeFileWorkspace, invalidateWorkspaceRestore, newSessionCwd, router, selectedSession, restoreWorkspaceContext]);
 
   const handleSelectSession = useCallback((session: SessionInfo, isRestore = false, entryId?: string, blockIndex?: number, options?: SelectSessionOptions) => {
+    setMainDashboard(null);
+    setDashboardSessionPrompt(null);
     // A sidebar pick still waiting for its view yields to this one.
     noteSessionNavigation();
     setSearchTarget(entryId ? { sessionId: session.id, entryId, blockIndex } : null);
@@ -1184,6 +1192,8 @@ export function AppShell() {
   }, [activeCwd, changeFileWorkspace, invalidateWorkspaceRestore, router, isMobile, newSessionCwd, selectedSession]);
 
   const handleNewSession = useCallback((sessionId: string, cwd: string, projectKey?: string | null, options?: NewSessionOptions) => {
+    setMainDashboard(null);
+    setDashboardSessionPrompt(null);
     noteSessionNavigation();
     invalidateWorkspaceRestore();
     const draftKey = newSessionDraftKeyFor(sessionId, cwd);
@@ -1231,6 +1241,13 @@ export function AppShell() {
       });
     }
   }, [activeCwd, changeFileWorkspace, invalidateWorkspaceRestore, isMobile, newSessionCwd, router, selectedSession]);
+
+  const handleDashboardCreateSession = useCallback((prompt: string) => {
+    if (!mainDashboard) return;
+    const draftId = `dashboard-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    handleNewSession(draftId, mainDashboard.root, mainDashboard.key);
+    setDashboardSessionPrompt({ draftId, prompt });
+  }, [handleNewSession, mainDashboard]);
 
   // Global keyboard shortcuts (handles Esc, Ctrl+Alt+N etc.)
   // Ctrl+Alt+N is the sidebar's "+": it starts where that button would, the
@@ -1531,6 +1548,14 @@ export function AppShell() {
   const handleOpenLinkedFile = useCallback((filePath: string, target?: FileLinkTarget) => {
     handleOpenFile(filePath, getFileName(filePath), { sourceSessionId: selectedSession?.id ?? null, target });
   }, [handleOpenFile, selectedSession?.id]);
+
+  const handleOpenProjectDashboard = useCallback((project: { key: string; root: string; name: string }) => {
+    setMainDashboard((current) => current && current.key === project.key
+      ? { ...current, root: project.root, name: project.name, refreshKey: current.refreshKey + 1 }
+      : { key: project.key, root: project.root, name: project.name, refreshKey: 0 });
+    setActiveTopPanel(null);
+    if (isMobile) setSidebarOpen(false);
+  }, [isMobile]);
 
   const handleOpenTerminal = useCallback((cwd: string) => {
     const existing = terminalTabs.find((tab) => tab.cwd === cwd);
@@ -2048,6 +2073,8 @@ export function AppShell() {
         onFileEntryMoved={handleFileEntryMoved}
         onFileEntryDeleted={handleFileEntryDeleted}
         onOpenTerminal={handleOpenTerminal}
+        onOpenProjectDashboard={handleOpenProjectDashboard}
+        dashboardProjectKey={mainDashboard?.key ?? null}
         explorerRefreshKey={explorerRefreshKey}
         onExplorerRefresh={handleExplorerRefresh}
         onAtMention={handleAtMention}
@@ -3274,7 +3301,25 @@ export function AppShell() {
 
         {/* Chat content */}
         <div {...sessionSwipe} style={{ flex: 1, overflow: "hidden", position: "relative" }}>
-          {showChat ? (
+          {mainDashboard ? (
+            <div style={{ width: "100%", height: "100%" }}>
+              <ProjectDashboard
+                root={mainDashboard.root}
+                projectKey={mainDashboard.key}
+                name={mainDashboard.name}
+                sessions={sessionsWithSelection}
+                runningSessionIds={runningSessionIds}
+                refreshKey={mainDashboard.refreshKey}
+                onOpenFile={(filePath, line) => handleOpenFile(filePath, getFileName(filePath), {
+                  sourceSessionId: selectedSession?.id ?? null,
+                  ...(line ? { target: { lines: { start: line, end: line } } } : {}),
+                })}
+                onOpenSession={(session) => handleSelectSession(session)}
+                onOpenTerminal={handleOpenTerminal}
+                onCreateSession={handleDashboardCreateSession}
+              />
+            </div>
+          ) : showChat ? (
             <ChatWindow
               key={sessionKey}
               session={selectedSession}
@@ -3285,6 +3330,8 @@ export function AppShell() {
               sessionRunning={Boolean(selectedSession && runningSessionIds.has(selectedSession.id))}
               newSessionCwd={effectiveNewSessionCwd}
               newSessionDraftKey={newSessionDraftKey}
+              initialPrompt={selectedSession === null && dashboardSessionPrompt?.draftId === newSessionDraftId ? dashboardSessionPrompt.prompt : undefined}
+              onInitialPromptConsumed={() => setDashboardSessionPrompt(null)}
               projectKey={chatProjectKey}
               newSessionContextBar={newSessionContextBar}
               initialNewSessionChoices={selectedSession === null ? carriedNewSessionChoices : null}

@@ -24,7 +24,6 @@ import {
   isGroupExpanded,
   keepOutgoingGroupOpen,
   locateSessionRow,
-  nextProjectKeysToRecord,
   PINNED_MORE_KEY,
   showLessFamilies,
   showMoreFamilies,
@@ -93,9 +92,6 @@ import {
 } from "@/lib/new-session-context";
 import {
   chunkForSessionUiRequests,
-  MAX_PROJECT_ORDER_KEYS,
-  MAX_SESSION_UI_IDS_PER_REQUEST,
-  type ProjectMovePosition,
   type SessionUiStateRequest,
 } from "@/lib/session-ui-state-shared";
 import { countFaviconUnread, syncFaviconBadge } from "@/lib/favicon-badge";
@@ -274,6 +270,10 @@ interface Props {
   onFileEntryMoved?: (from: string, to: string) => void;
   onFileEntryDeleted?: (path: string) => void;
   onOpenTerminal?: (cwd: string) => void;
+  /** Picking a project's name opens its dashboard in the right panel. */
+  onOpenProjectDashboard?: (project: SidebarProject) => void;
+  /** Project whose dashboard is open; its group row is highlighted. */
+  dashboardProjectKey?: string | null;
   explorerRefreshKey?: number;
   onExplorerRefresh?: () => void;
   onAtMention?: (relativePath: string, isDir: boolean) => void;
@@ -545,7 +545,7 @@ export { sameIdsOr };
 
 // memo(): the page re-renders per chat and toolbar change, which leave the sidebar's props alone.
 export const SessionSidebar = memo(SessionSidebarView);
-function SessionSidebarView({ selectedSessionId, onSelectSession, onSelectSideChat, onNewSession, controlRef, onNewSessionContextChange, initialSessionId, initialSessionLinked, skipInitialProjectSelection, onInitialRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onOpenFile, onFileEntryMoved, onFileEntryDeleted, onOpenTerminal, explorerRefreshKey, onExplorerRefresh, onAtMention, onAtMentions, onInsertSessionReference, onBackgroundTaskDone, hiddenFinishedSessionIds, onRunningSessionIdsChange, onSessionsChange, visible = true }: Props) {
+function SessionSidebarView({ selectedSessionId, onSelectSession, onSelectSideChat, onNewSession, controlRef, onNewSessionContextChange, initialSessionId, initialSessionLinked, skipInitialProjectSelection, onInitialRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onOpenFile, onFileEntryMoved, onFileEntryDeleted, onOpenTerminal, onOpenProjectDashboard, dashboardProjectKey, explorerRefreshKey, onExplorerRefresh, onAtMention, onAtMentions, onInsertSessionReference, onBackgroundTaskDone, hiddenFinishedSessionIds, onRunningSessionIdsChange, onSessionsChange, visible = true }: Props) {
   const { t } = useI18n();
   const isMobile = useIsMobile();
   // The session list's touch layout (tall rows, ⋯ always shown) follows a
@@ -741,7 +741,6 @@ function SessionSidebarView({ selectedSessionId, onSelectSession, onSelectSideCh
   const {
     state: uiState,
     loaded: uiStateLoaded,
-    synced: uiStateSynced,
     error: uiStateError,
     apply: applyUiStateRequest,
     snapshot: snapshotUiState,
@@ -750,7 +749,7 @@ function SessionSidebarView({ selectedSessionId, onSelectSession, onSelectSideCh
 
   // The session list and who runs (hooks/useSessionCatalog.ts).
   const {
-    allSessions, setAllSessions, loading, sessionDetailsLoaded, detailsSettled, error,
+    allSessions, setAllSessions, loading, detailsSettled, error,
     runningSessionIds, awaitingInputSessionIds, subagentsActiveSessionIds,
     loadSessions, runningObservedAtRef, serverClockRef, currentSuppressedCompletionSessionIdsRef,
   } = useSessionCatalog({
@@ -1397,20 +1396,23 @@ function SessionSidebarView({ selectedSessionId, onSelectSession, onSelectSideCh
     () => ({ today, collapsed: new Set(recentCollapsed) }),
     [today, recentCollapsed],
   );
+  // With a project dashboard open, the project header is the selected row,
+  // not the session that was open before it.
+  const treeSelectedSessionId = dashboardProjectKey ? null : selectedSessionId;
   const model = useMemo(() => buildSessionTree({
     sessions: allSessions,
     uiState,
     runningIds: runningSessionIds,
     awaitingIds: awaitingInputSessionIds,
     unreadIds: unreadSessionIds,
-    selectedSessionId,
+    selectedSessionId: treeSelectedSessionId,
     currentProject,
     groupExpansion: shownGroupExpansion,
     moreShown,
     pinnedCollapsed,
     listMode,
     recent: recentList,
-  }), [allSessions, uiState, runningSessionIds, awaitingInputSessionIds, unreadSessionIds, selectedSessionId, currentProject, shownGroupExpansion, moreShown, pinnedCollapsed, listMode, recentList]);
+  }), [allSessions, uiState, runningSessionIds, awaitingInputSessionIds, unreadSessionIds, treeSelectedSessionId, currentProject, shownGroupExpansion, moreShown, pinnedCollapsed, listMode, recentList]);
   // Built while the archive view is rendered, its way out included: it
   // leaves as it was, not empty.
   const archiveMounted = archiveMotion.archiveMounted;
@@ -1421,10 +1423,10 @@ function SessionSidebarView({ selectedSessionId, onSelectSession, onSelectSideCh
     runningIds: runningSessionIds,
     awaitingIds: awaitingInputSessionIds,
     unreadIds: unreadSessionIds,
-    selectedSessionId,
+    selectedSessionId: treeSelectedSessionId,
     currentProject,
     collapsed: archiveCollapsedSet,
-  }) : []), [archiveMounted, allSessions, uiState, runningSessionIds, awaitingInputSessionIds, unreadSessionIds, selectedSessionId, currentProject, archiveCollapsedSet]);
+  }) : []), [archiveMounted, allSessions, uiState, runningSessionIds, awaitingInputSessionIds, unreadSessionIds, treeSelectedSessionId, currentProject, archiveCollapsedSet]);
   // The archive's projects, top to bottom, folded or not.
   const archiveGroups = useMemo(
     () => archiveRows.flatMap((row) => (row.kind === "archive-group" ? [row] : [])),
@@ -1434,31 +1436,6 @@ function SessionSidebarView({ selectedSessionId, onSelectSession, onSelectSideCh
     () => new Map(model.projects.map((project) => [project.key, project])),
     [model.projects],
   );
-
-  // The project order is saved as projects turn up: a project without a place
-  // renders at the top of its band, and saving it puts it at the top of the
-  // list, so nothing moves on screen; from then on only a drag or Move up/down
-  // moves it. The first save (an empty order) records the activity order the
-  // user sees. It waits for real server state (a failed GET leaves the local
-  // state empty: archived projects would count as live) and for the session
-  // details (the summary rows' times are file mtimes). When more keys wait
-  // than one request holds, the bottom ones go first
-  // (nextProjectKeysToRecord): a batch never lands below keys still unsaved.
-  // Each key is sent once per page: a refused save is not retried in a loop,
-  // and keys that do not fit a full list are not sent again and again. A
-  // background save fails quietly (the raw apply, no toast).
-  const recordedOrderKeysRef = useRef(new Set<string>());
-  const projectKeysToRecord = model.projectKeysToRecord;
-  const storedOrderLength = uiState.projectOrder?.length ?? 0;
-  useEffect(() => {
-    if (loading || !uiStateSynced || !sessionDetailsLoaded) return;
-    if (storedOrderLength >= MAX_PROJECT_ORDER_KEYS) return;
-    const recorded = recordedOrderKeysRef.current;
-    const keys = nextProjectKeysToRecord(projectKeysToRecord, recorded, MAX_SESSION_UI_IDS_PER_REQUEST);
-    if (keys.length === 0) return;
-    for (const key of keys) recorded.add(key);
-    void applyUiStateRequest({ action: "add-projects", keys });
-  }, [applyUiStateRequest, loading, projectKeysToRecord, sessionDetailsLoaded, storedOrderLength, uiStateSynced]);
 
   // Every project in the groups' order, then those with sessions but no
   // group (all of them archived, or pinned while the project is not): the
@@ -1557,24 +1534,6 @@ function SessionSidebarView({ selectedSessionId, onSelectSession, onSelectSideCh
     shownUiWriteFailuresRef.current = uiWriteFailures;
     showToast(t("sidebar.uiStateFailed", { error: uiStateError ?? "" }));
   }, [uiWriteFailures, uiStateError, showToast, t]);
-
-  // A drop, or Move up/down: the project goes next to another of its band.
-  // Its band's projects without a place are saved first, top to bottom, so
-  // it lands where the user saw it; past one request's worth (a full list, a
-  // move before the first save), the bottom ones, which land where they
-  // show. The moved group is then scrolled into view (a drop past a tall
-  // group, a keyboard move); kept mounted until then, it is still there for
-  // the menu to give focus back to.
-  const moveProject = useCallback((projectKey: string, anchorKey: string, position: ProjectMovePosition) => {
-    const project = projectByKey.get(projectKey);
-    const anchor = projectByKey.get(anchorKey);
-    // Pinned or unpinned in another window meanwhile: a move never crosses bands.
-    if (!project || !anchor || project === anchor || project.pinned !== anchor.pinned) return;
-    const add = model.unorderedKeysByBand[project.pinned ? "pinned" : "other"].slice(-MAX_SESSION_UI_IDS_PER_REQUEST);
-    void applyUiState({ action: "move-project", projectKey, anchorKey, position, add });
-    treeRevealIdRef.current += 1;
-    setTreeReveal({ id: treeRevealIdRef.current, at: Date.now(), rowKey: `group:${projectKey}` });
-  }, [applyUiState, model.unorderedKeysByBand, projectByKey]);
 
   // Every fold and unfold goes through here (the toggle, revealFiles, the
   // file search, changes and upload keys, a file manager error), and moves;
@@ -2472,7 +2431,6 @@ function SessionSidebarView({ selectedSessionId, onSelectSession, onSelectSideCh
           if (error) showToast(error);
         });
       },
-      move: (anchorKey, position) => moveProject(project.key, anchorKey, position),
       setAllExpanded: setAllGroupsExpanded,
       archiveOlder: () => archiveOlderSessions(project),
       archiveAll: () => archiveAllSessions(project),
@@ -2584,6 +2542,8 @@ function SessionSidebarView({ selectedSessionId, onSelectSession, onSelectSideCh
       if (rootId) focusAfterCommit(() => familyRowButton(rootId));
     },
     onGroupNew: handleGroupNew,
+    onOpenProjectDashboard,
+    highlightedProjectKey: dashboardProjectKey ?? null,
     onGroupMenu: handleGroupMenu,
     onGroupContextMenu: handleGroupContextMenu,
     onPinEmptyGroup: (project: SidebarProject) => {
@@ -2596,8 +2556,6 @@ function SessionSidebarView({ selectedSessionId, onSelectSession, onSelectSideCh
     onArchiveGroupContextMenu: handleArchiveGroupContextMenu,
     onOpenOtherProject: handleOpenOtherProject,
     onOpenArchive: () => openArchiveView(),
-    // The archive view has no group rows: only the main tree's can be dragged.
-    onMoveGroup: moveProject,
   } as const;
 
   const explorerCwd = selectedCwd ?? selectedCwdProp ?? null;

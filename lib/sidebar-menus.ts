@@ -9,8 +9,7 @@
  */
 
 import type { MessageKey, Translate } from "./i18n/types";
-import { adjacentProjectMove, isGroupExpanded, type SessionRowContext, type SidebarFamilyStatus, type SidebarProject } from "./session-tree";
-import type { ProjectMovePosition } from "./session-ui-state-shared";
+import { isGroupExpanded, type SessionRowContext, type SidebarFamilyStatus, type SidebarProject } from "./session-tree";
 import { projectNameMenuEntries, sessionMenuEntries, type SessionMenuActionId } from "./sidebar-actions";
 
 /** An item's icon, by name: the sidebar draws it (components/SidebarIcons.tsx). */
@@ -140,7 +139,6 @@ export interface GroupMenuActions {
   openInFiles(): void;
   openInNewTab(): void;
   openInFileManager(): void;
-  move(anchorKey: string, position: ProjectMovePosition): void;
   /** Every group at once, open where `expanded` says so. */
   setAllExpanded(expanded: (project: SidebarProject) => boolean): void;
   archiveOlder(): void;
@@ -152,14 +150,11 @@ export interface GroupMenuActions {
 
 /**
  * A project group's ⋯ menu, in three groups by what they act on: the project
- * itself, its place in the list (Move up/down within its band, disabled at
- * the band's edges; the fold items disabled when the groups already are so),
- * its sessions (Delete all last, in red).
+ * itself, the groups' folds (disabled when they already are so), its sessions
+ * (Delete all last, in red).
  */
 export function groupMenuItems(input: GroupMenuInput, actions: GroupMenuActions, t: Translate): SidebarMenuEntry[] {
   const { project, projects, groupExpansion, olderCount, allCount, archivedCount, deletableCount, fileManagerLabel } = input;
-  const up = adjacentProjectMove(projects, project.key, "up");
-  const down = adjacentProjectMove(projects, project.key, "down");
   const nameItems = projectNameMenuEntries(project).map((id): SidebarMenuEntry => (id === "rename-project" ? {
     type: "item",
     id,
@@ -205,22 +200,6 @@ export function groupMenuItems(input: GroupMenuInput, actions: GroupMenuActions,
       onSelect: () => actions.openInFileManager(),
     }]),
     { type: "separator", id: "separator-layout" },
-    {
-      type: "item",
-      id: "move-up",
-      label: t("sidebar.moveProjectUp"),
-      icon: "chevron-up",
-      disabled: up === null,
-      onSelect: () => { if (up) actions.move(up.anchorKey, up.position); },
-    },
-    {
-      type: "item",
-      id: "move-down",
-      label: t("sidebar.moveProjectDown"),
-      icon: "chevron-down",
-      disabled: down === null,
-      onSelect: () => { if (down) actions.move(down.anchorKey, down.position); },
-    },
     {
       // This project open, every other one closed.
       type: "item",

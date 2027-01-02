@@ -1,0 +1,705 @@
+/* Project dashboard, shown in the main pane when a project is picked. */
+.project-dashboard {
+  box-sizing: border-box;
+  height: 100%;
+  overflow-y: auto;
+  padding: 14px 16px 28px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.project-dashboard-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.project-dashboard-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.project-dashboard-title {
+  margin: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-dashboard-root {
+  overflow: hidden;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-dashboard-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.project-dashboard-button,
+.project-dashboard-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.project-dashboard-icon-button {
+  width: 28px;
+  padding: 0;
+}
+
+.project-dashboard-button:hover,
+.project-dashboard-icon-button:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.project-dashboard-icon-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.project-dashboard button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.project-dashboard-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--danger);
+}
+
+.project-dashboard-status {
+  padding: 24px 0;
+  color: var(--text-dim);
+  text-align: center;
+}
+
+.project-dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.project-dashboard-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-panel);
+}
+
+.project-dashboard-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.project-dashboard-card-head h3 {
+  margin: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-dashboard-card-tools {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.project-dashboard-card-meta {
+  flex-shrink: 0;
+  color: var(--text-dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.project-dashboard-fill-button,
+.project-dashboard-card-action {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.project-dashboard-fill-button:hover:not(:disabled),
+.project-dashboard-card-action:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.project-dashboard-fill-button:disabled,
+.project-dashboard-card-action:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.project-dashboard-help {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.project-dashboard-help[open] {
+  z-index: 20;
+}
+
+.project-dashboard-help summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.project-dashboard-help summary::-webkit-details-marker {
+  display: none;
+}
+
+.project-dashboard-help summary:hover,
+.project-dashboard-help[open] summary {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.project-dashboard-help-body {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  z-index: 1;
+  width: 260px;
+  max-width: calc(100vw - 64px);
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-panel);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.project-dashboard-card-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.project-dashboard-fill-summary {
+  margin: 0;
+  padding: 7px 8px;
+  border-left: 2px solid var(--accent);
+  border-radius: 0 5px 5px 0;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.project-dashboard-empty {
+  margin: 2px 0;
+  color: var(--text-dim);
+  line-height: 1.45;
+}
+
+.project-dashboard-progress {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--bg-hover);
+}
+
+.project-dashboard-progress span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.project-dashboard-list,
+.project-dashboard-todo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 270px;
+  margin: 0 -4px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.project-dashboard-list.is-nested {
+  max-height: 180px;
+}
+
+.project-dashboard-row,
+.project-dashboard-todo-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  width: 100%;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.project-dashboard-todo-item {
+  cursor: default;
+}
+
+.project-dashboard-row:hover,
+.project-dashboard-todo-item:hover {
+  background: var(--bg-hover);
+}
+
+.project-dashboard-todo-item.is-selected {
+  background: var(--bg-selected-row);
+}
+
+.project-dashboard-todo-open {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+div.project-dashboard-todo-open {
+  cursor: default;
+}
+
+.project-dashboard-row-icon {
+  display: flex;
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--text-dim);
+}
+
+.project-dashboard-row-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.project-dashboard-row-title {
+  overflow: hidden;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-dashboard-row-sub {
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: 10px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-dashboard-row-note {
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.project-dashboard-row-meta {
+  flex-shrink: 0;
+  align-self: center;
+  margin-left: auto;
+  color: var(--text-dim);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.project-dashboard-session-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  opacity: 0.6;
+}
+
+.project-dashboard-session-dot.is-running {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.project-dashboard-check {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  margin-top: 1px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--accent);
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+div.project-dashboard-todo-open + .project-dashboard-todo-file {
+  margin-top: 0;
+}
+
+.project-dashboard-check:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.project-dashboard-check.is-selected {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.project-dashboard-todo-item.is-done .project-dashboard-todo-text {
+  color: var(--text-dim);
+  text-decoration: line-through;
+}
+
+.project-dashboard-todo-text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.project-dashboard-todo-file {
+  flex-shrink: 0;
+  max-width: 35%;
+  margin-top: 1px;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-dashboard-commands {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.project-dashboard-command {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.project-dashboard-command-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.project-dashboard-command-name {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-dashboard-command-source {
+  flex-shrink: 0;
+  color: var(--text-dim);
+  font-size: 10px;
+}
+
+.project-dashboard-run-button {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.project-dashboard-run-button:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.project-dashboard-run-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.project-dashboard-copy {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.project-dashboard-copy:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.project-dashboard-command-desc {
+  color: var(--text-dim);
+  font-size: 10px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.project-dashboard-command-code {
+  display: block;
+  padding: 5px 7px;
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.project-dashboard-output {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.project-dashboard-output-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-dim);
+  font-size: 10px;
+}
+
+.project-dashboard-output-head .project-dashboard-copy {
+  margin-left: auto;
+}
+
+.project-dashboard-output-note {
+  color: var(--text-dim);
+}
+
+.project-dashboard-output-text {
+  max-height: 220px;
+  margin: 0;
+  overflow: auto;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.project-dashboard-plan-steps,
+.project-dashboard-bullets {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding-left: 16px;
+  line-height: 1.45;
+}
+
+.project-dashboard-plan-steps li {
+  padding-left: 2px;
+}
+
+.project-dashboard-plan-title {
+  display: block;
+  font-weight: 600;
+}
+
+.project-dashboard-plan-detail {
+  display: block;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.project-dashboard-bullets li {
+  overflow-wrap: anywhere;
+}
+
+.project-dashboard-architecture,
+.project-dashboard-runs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.project-dashboard-subsection {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.project-dashboard-subsection h4 {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.project-dashboard-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.project-dashboard-chip {
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.project-dashboard-modules {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 4px;
+}
+
+.project-dashboard-module {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 5px;
+  background: var(--bg);
+}
+
+.project-dashboard-module-name {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-dashboard-module-count {
+  flex-shrink: 0;
+  color: var(--text-dim);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.project-dashboard-generated {
+  color: var(--text-dim);
+  font-size: 10px;
+}

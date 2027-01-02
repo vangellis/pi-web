@@ -217,8 +217,10 @@
 }
 
 /* The fill and the heavier title are the selected row's only marks: no accent
-   bar, which would compete with a running row's spinner. */
-.session-tree-session.is-selected {
+   bar, which would compete with a running row's spinner. A project whose
+   dashboard is open takes the same fill on its group header. */
+.session-tree-session.is-selected,
+.session-tree-group.is-selected {
   background: var(--bg-selected-row);
 }
 
@@ -447,7 +449,6 @@ a.session-tree-main {
  * out over the time.
  */
 .session-tree-action,
-.session-tree-group-actions,
 .file-tree-action {
   position: absolute;
   right: 2px;
@@ -458,9 +459,6 @@ a.session-tree-main {
 .session-tree-session.is-selected .session-tree-more-action,
 .session-tree-session.is-menu-open .session-tree-more-action,
 .session-tree.is-mobile .session-tree-more-action,
-.session-tree-group:hover .session-tree-group-actions,
-.session-tree-group.is-active .session-tree-group-actions,
-.session-tree.is-mobile .session-tree-group-actions,
 .file-tree-row:hover .file-tree-action,
 .file-tree-row.is-menu-open .file-tree-more-action,
 .file-tree.is-mobile .file-tree-more-action,
@@ -487,7 +485,6 @@ a.session-tree-main {
  * fallback here and in the @supports block after the group rules.
  */
 .session-tree-session:has(:focus-visible) .session-tree-action,
-.session-tree-group:has(:focus-visible) .session-tree-group-actions,
 .file-tree-row:has(:focus-visible) .file-tree-action {
   position: static;
   clip-path: none;
@@ -495,7 +492,6 @@ a.session-tree-main {
 
 @supports not selector(:has(*)) {
   .session-tree-session:focus-within .session-tree-action,
-  .session-tree-group:focus-within .session-tree-group-actions,
   .file-tree-row:focus-within .file-tree-action {
     position: static;
     clip-path: none;
@@ -746,7 +742,7 @@ a.session-tree-main {
   pointer-events: none;
 }
 
-.session-tree-drag-ghost .session-tree-group-toggle {
+.session-tree-drag-ghost .session-tree-group-label {
   color: var(--text);
 }
 
@@ -760,21 +756,36 @@ a.session-tree-main {
 
 .session-tree-group-toggle {
   display: flex;
+  flex: none;
+  align-items: center;
+  height: 100%;
+  padding: 0 0 0 5px;
+  color: var(--text-dim);
+}
+
+.session-tree-group-label {
+  display: flex;
   flex: 1;
   align-items: center;
   gap: 3px;
   min-width: 0;
   height: 100%;
-  padding: 0 0 0 5px;
+  padding: 0 0 0 1px;
+  overflow: hidden;
+  border: 0;
+  background: none;
   color: var(--text-muted);
+  font: inherit;
   font-size: 12px;
   font-weight: 600;
   text-align: left;
   white-space: nowrap;
+  cursor: pointer;
 }
 
-.session-tree-group.is-current .session-tree-group-toggle,
-.session-tree-group:hover .session-tree-group-toggle {
+.session-tree-group.is-current .session-tree-group-label,
+.session-tree-group.is-selected .session-tree-group-label,
+.session-tree-group:hover .session-tree-group-label {
   color: var(--text);
 }
 
@@ -828,35 +839,21 @@ a.session-tree-main {
 }
 
 /* No gap: each button's hit box brings its 2px (as a session row's do).
-   Shown or hidden as one box, by the row buttons' rule above. */
+   Always shown, so a project's "+" and ⋯ never hide behind hover. */
 .session-tree-group-actions {
   display: flex;
   flex: none;
   align-items: center;
 }
 
-.session-tree-group:hover .session-tree-summary,
-.session-tree-group.is-active .session-tree-summary {
-  display: none;
-}
-
-.session-tree-group:has(:focus-visible) .session-tree-summary {
-  display: none;
-}
-
 @supports not selector(:has(*)) {
   .session-tree-session:focus-within .session-tree-meta,
-  .session-tree-group:focus-within .session-tree-summary,
   .file-tree:not(.is-mobile) .file-tree-row:focus-within .file-tree-meta {
     display: none;
   }
 
   .session-tree.is-mobile .session-tree-session:focus-within .session-tree-meta,
   .session-tree-session.is-running:focus-within .session-tree-meta {
-    display: flex;
-  }
-
-  .session-tree.is-mobile .session-tree-group:focus-within .session-tree-summary {
     display: flex;
   }
 }
@@ -999,7 +996,7 @@ a.session-tree-main {
 /* Phone layout: 44px rows, a step larger type for titles and project names,
    ⋯ and the group buttons always shown, no archive quick button. */
 .session-tree.is-mobile .session-tree-title,
-.session-tree.is-mobile .session-tree-group-toggle {
+.session-tree.is-mobile .session-tree-group-label {
   font-size: 13px;
 }
 
@@ -1008,10 +1005,6 @@ a.session-tree-main {
 }
 
 .session-tree.is-mobile .session-tree-session:has(:focus-visible) .session-tree-meta {
-  display: flex;
-}
-
-.session-tree.is-mobile .session-tree-group .session-tree-summary {
   display: flex;
 }
 

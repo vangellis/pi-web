@@ -162,11 +162,11 @@ test("a collapsed group shows its running and unread counts and labelled actions
     rows: [groupRow({ expanded: false, running: 2, unread: 1 }, { pinned: true, current: false })],
   }), "group:/work/app");
   assert.match(html, /^<div class="session-tree-row session-tree-group" style="top:0;height:28px"/);
-  assert.match(html, /<button type="button" class="session-tree-group-toggle" aria-expanded="false" title="\/work\/app">/);
-  // The chevron leads, inside the toggle (the whole header still toggles)
-  // and hidden from its accessible name; then the name, its pin, the summary.
-  assert.match(html, /title="\/work\/app"><svg width="12" height="12"[^>]*stroke-width="3"[^>]*class="session-tree-chevron" aria-hidden="true"><path[^>]*><\/path><\/svg><span class="session-tree-group-name">app<\/span>/, "the chevron precedes the name");
+  assert.match(html, /<button type="button" class="session-tree-group-toggle" aria-expanded="false" aria-label="app" title="\/work\/app">/);
+  // Only the chevron toggles; the name, pin and summary sit beside it, not inside the button.
+  assert.match(html, /title="\/work\/app"><svg width="12" height="12"[^>]*stroke-width="3"[^>]*class="session-tree-chevron" aria-hidden="true"><path[^>]*><\/path><\/svg><\/button><button type="button" class="session-tree-group-label" title="\/work\/app"><span class="session-tree-group-name">app<\/span>/, "the chevron precedes the name");
   assert.match(html, /<span class="session-tree-group-name">app<\/span><svg[^>]*class="session-tree-group-pin"[\s\S]*?<\/svg><span class="session-tree-summary">/);
+  assert.doesNotMatch(html, /<button[^>]*class="session-tree-group-toggle"[^>]*>(?:(?!<\/button>)[\s\S])*session-tree-group-name/, "the project name is not inside the fold button");
   // No folder: a project group is no second file tree.
   assert.doesNotMatch(html, /session-tree-group-icon/);
   assert.match(html, /<svg[^>]*class="session-tree-group-pin" role="img" aria-label="Pinned"/);
@@ -177,9 +177,24 @@ test("a collapsed group shows its running and unread counts and labelled actions
 
   const expanded = rowMarkup(render({ rows: [groupRow({ expanded: true, running: 2, unread: 1 })] }), "group:/work/app");
   assert.match(expanded, /session-tree-group is-current/);
-  assert.match(expanded, /aria-expanded="true" title="\/work\/app"/);
+  assert.match(expanded, /aria-expanded="true" aria-label="app" title="\/work\/app"/);
   assert.doesNotMatch(expanded, /session-tree-summary/);
   assert.doesNotMatch(expanded, /session-tree-group-pin/);
+});
+
+test("a project group takes the selected fill while its dashboard is open", () => {
+  const highlighted = rowMarkup(render({
+    rows: [groupRow()],
+    highlightedProjectKey: "/work/app",
+  }), "group:/work/app");
+  assert.match(highlighted, /class="session-tree-row session-tree-group is-current is-selected"/);
+  const other = rowMarkup(render({
+    rows: [groupRow()],
+    highlightedProjectKey: "/work/other",
+  }), "group:/work/app");
+  assert.doesNotMatch(other, /is-selected/);
+  assert.match(css, /\.session-tree-session\.is-selected,\n\.session-tree-group\.is-selected \{\n  background: var\(--bg-selected-row\);/);
+  assert.match(css, /\.session-tree-group\.is-selected \.session-tree-group-label/);
 });
 
 test("a group's ⋯ shows its open menu; its + starts a session at once", () => {
@@ -380,10 +395,22 @@ test("rename mode swaps the row for a field seeded with the title", () => {
   assert.doesNotMatch(html, /session-tree-actions/);
 });
 
+test("a project's name opens its dashboard; only its chevron folds the entries", () => {
+  const html = rowMarkup(render({
+    rows: [groupRow({ expanded: false })],
+    onOpenProjectDashboard: noop,
+  }), "group:/work/app");
+  assert.match(html, /<button type="button" class="session-tree-group-label" title="\/work\/app"><span class="session-tree-group-name">app<\/span><\/button>/);
+  assert.match(source, /onClick=\{\(event\) => \{\s*event\.stopPropagation\(\);\s*handlers\.current\.onOpenProjectDashboard\?\.\(project\);/);
+  assert.doesNotMatch(html, /<button[^>]*class="session-tree-group-toggle"[^>]*>(?:(?!<\/button>)[\s\S])*session-tree-group-label/);
+  const archive = render({ rows: [{ kind: "archive-group", key: "archive:/work/app", project, count: 1, expanded: true }] });
+  assert.match(archive, /<button type="button" class="session-tree-group-label" title="\/work\/app"><span class="session-tree-group-name">app<\/span><span class="session-tree-archive-group-count">· 1<\/span><\/button>/);
+});
+
 test("a named project shows its name as plain text in its header, the path as the tooltip", () => {
   const named = { name: "Thermal <b>Models</b>", customName: "Thermal <b>Models</b>" };
   const raw = renderToStaticMarkup(h(I18nProvider, null, h(SessionTree, { ...defaults, rows: [groupRow({}, named)] })));
-  assert.match(raw, /title="\/work\/app"><svg[^>]*class="session-tree-chevron is-open"[\s\S]*?<\/svg><span class="session-tree-group-name">Thermal &lt;b&gt;Models&lt;\/b&gt;<\/span>/);
+  assert.match(raw, /aria-label="Thermal &lt;b&gt;Models&lt;\/b&gt;" title="\/work\/app"><svg[^>]*class="session-tree-chevron is-open"[\s\S]*?<\/svg><\/button><button type="button" class="session-tree-group-label" title="\/work\/app"><span class="session-tree-group-name">Thermal &lt;b&gt;Models&lt;\/b&gt;<\/span><\/button>/);
   assert.doesNotMatch(raw, /<b>/, "never markup");
   const html = render({ rows: [groupRow({}, named)] });
   assert.match(html, /aria-label="New session in Thermal <b>Models<\/b>"/);
@@ -445,10 +472,10 @@ test("show more, empty groups, footer links and archive groups", () => {
   // chevron, the name, the count; ⋯ for its archived sessions, no "+".
   const archiveHeader = rowMarkup(html, "archive:/work/app");
   assert.match(archiveHeader, /class="session-tree-row session-tree-group session-tree-archive-group is-current"/);
-  assert.match(archiveHeader, /<button type="button" class="session-tree-group-toggle" aria-expanded="true" title="\/work\/app"><svg[^>]*class="session-tree-chevron is-open"[\s\S]*?<span class="session-tree-group-name">app<\/span><span class="session-tree-archive-group-count">· 2<\/span><\/button>/);
+  assert.match(archiveHeader, /<button type="button" class="session-tree-group-toggle" aria-expanded="true" aria-label="app" title="\/work\/app"><svg[^>]*class="session-tree-chevron is-open"[\s\S]*?<\/svg><\/button><button type="button" class="session-tree-group-label" title="\/work\/app"><span class="session-tree-group-name">app<\/span><span class="session-tree-archive-group-count">· 2<\/span><\/button>/);
   assert.match(archiveHeader, /aria-label="Archived sessions of app"[^>]*aria-haspopup="menu" aria-expanded="false"/);
   assert.doesNotMatch(archiveHeader, /New session/);
-  assert.match(rowMarkup(html, "archive:/work/old"), /aria-expanded="false" title="\/work\/old"><svg[^>]*class="session-tree-chevron"/);
+  assert.match(rowMarkup(html, "archive:/work/old"), /aria-expanded="false" aria-label="old" title="\/work\/old"><svg[^>]*class="session-tree-chevron"/);
   assert.match(rowMarkup(html, "footer-open"), /<button type="button" class="session-tree-footer-button"><svg[^>]*>[\s\S]*?<\/svg><span class="session-tree-footer-label">Open another project…<\/span><\/button>/);
   assert.match(rowMarkup(html, "footer-archived"), /<span class="session-tree-footer-label">Archived · 4<\/span><svg[^>]*class="session-tree-footer-chevron"/);
 });
@@ -604,7 +631,10 @@ test("two row sizes, each a row height and its button, the same numbers in CSS a
   assert.match(css, /\.file-tree-action,\s*\.file-tree-view-toggle \{\s*--row-action-size: var\(--row-button-compact\);/);
   // Hidden, a row's buttons still take focus: Tab could not reach a
   // display: none one (e2e/sidebar.mjs, checkRowButtonFocus).
-  assert.match(css, /\.session-tree-action,\s*\.session-tree-group-actions,\s*\.file-tree-action \{\s*position: absolute;\s*right: 2px;\s*clip-path: inset\(50%\);\s*\}/);
+  assert.match(css, /\.session-tree-action,\s*\.file-tree-action \{\s*position: absolute;\s*right: 2px;\s*clip-path: inset\(50%\);\s*\}/);
+  // Project actions stay in the row always, never clipped until hover.
+  assert.doesNotMatch(css, /\.session-tree-group-actions[^{]*\{[^}]*(?:position: absolute|clip-path)/);
+  assert.doesNotMatch(css, /\.session-tree-group:hover \.session-tree-summary/);
   assert.doesNotMatch(css, /(?:session-tree-action|session-tree-group-actions?|file-tree-action)\b[^{}]*\{[^}]*(?:display: none|visibility: hidden)/);
   // A hover's fill keeps the clip: never the background shorthand there.
   assert.doesNotMatch(css, /(?:session-tree-action|session-tree-group-action|file-tree-action|file-tree-view-toggle)(?:\.is-active|:hover)[^{]*\{[^}]*\sbackground:/);
@@ -631,7 +661,8 @@ test("headers lead with their chevron, and every row's text starts in one column
     const value = cssRule(rule).match(new RegExp(`(?:^|\\n)\\s*${property}: ([^;]+);`))[1];
     return Number(value.trim().split(/\s+/).at(-1).replace(/px\)?$/, ""));
   };
-  const textStart = lastPx(".session-tree-group-toggle", "padding") + 12 + lastPx(".session-tree-group-toggle", "gap");
+  // The chevron button's padding + chevron, the row's 2px gap and the label's 1px padding.
+  const textStart = lastPx(".session-tree-group-toggle", "padding") + 12 + 2 + lastPx(".session-tree-group-label", "padding");
   assert.equal(textStart, 20);
   assert.equal(lastPx(".session-tree-session", "padding"), textStart);
   // A group header's toggle starts at the row's own left edge.
