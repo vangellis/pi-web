@@ -13,7 +13,6 @@ import {
   extensionToolGranted,
   extensionToolOptions,
   pluginExtensionOptions,
-  profileActiveInProject,
   profileKey,
   profileModelBase,
   toggleExtensionTool,
@@ -181,7 +180,6 @@ export function AgentsConfig({
   const [toggling, setToggling] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [builtInEnabled, setBuiltInEnabled] = useState(false);
-  const [projectDisabledProfiles, setProjectDisabledProfiles] = useState<string[]>([]);
   const [maxConcurrent, setMaxConcurrent] = useState(10);
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [settingsSaving, setSettingsSaving] = useState(false);
@@ -193,16 +191,6 @@ export function AgentsConfig({
     () => profiles.find((profile) => profileKey(profile) === selectedKey) ?? null,
     [profiles, selectedKey],
   );
-  // Project activation works by profile name, so a global and project source of one name get one checkbox.
-  const projectProfiles = useMemo(() => {
-    const seen = new Set<string>();
-    return profiles.filter((profile) => {
-      const key = profile.name.toLowerCase();
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-  }, [profiles]);
   const modelSelectorOptions = useMemo(() => modelOptions.map((model) => ({
     provider: model.provider,
     providerName: model.providerName,
@@ -229,7 +217,6 @@ export function AgentsConfig({
       const data = await readJsonOrThrow<Partial<SubagentProfilesResponse>>(response);
       const next = data.profiles ?? [];
       setProfiles(next);
-      setProjectDisabledProfiles(data.projectSettings?.disabledProfiles ?? []);
       const rememberedKey = preferredKey ?? getLastSettingsSelection("agents", cwd);
       const chosen = next.find((profile) => profileKey(profile) === rememberedKey)
         ?? next.find((profile) => profile.scope === "project")
@@ -590,25 +577,6 @@ export function AgentsConfig({
     }
   };
 
-  const toggleProjectActive = async (profile: SubagentProfile, enabled: boolean) => {
-    setToggling(true);
-    setError(null);
-    try {
-      const response = await fetch("/api/subagents/profiles", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cwd, name: profile.name, projectEnabled: enabled }),
-      });
-      const data = await readJsonOrThrow<Partial<SubagentProfilesResponse>>(response);
-      setProjectDisabledProfiles(data.projectSettings?.disabledProfiles ?? []);
-      setReloadNeeded(Boolean(sessionId));
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setToggling(false);
-    }
-  };
-
   const toggleBuiltInSubagents = async (enabled: boolean) => {
     setSettingsSaving(true);
     setSettingsError(null);
@@ -662,7 +630,7 @@ export function AgentsConfig({
   };
 
   return (
-    <ConfigPanelShell embedded={embedded} title={t("common.agents")} subtitle={shortenPath(cwd)} closeLabel={t("agents.close")} onClose={onClose}>
+    <ConfigPanelShell embedded={embedded} title={t("common.agents")} subtitle={t("agents.projectSettings", { path: shortenPath(cwd) })} closeLabel={t("agents.close")} onClose={onClose}>
       <div className="agents-feature-setting">
         <div className="agents-feature-copy">
           <strong>{t("agents.builtInTitle")}</strong>
@@ -697,23 +665,6 @@ export function AgentsConfig({
           />
         </div>
       </div>
-      <div className="agents-feature-setting">
-        <div className="agents-feature-copy">
-          <strong>{t("agents.projectProfiles")}</strong>
-        </div>
-        <div className="agents-project-profile-options">
-          {projectProfiles.map((profile) => (
-            <Toggle
-              key={profile.name.toLowerCase()}
-              label={profile.displayName}
-              title={profile.name}
-              disabled={!profile.enabled || toggling || saving || loading}
-              checked={profile.enabled && profileActiveInProject(profile, projectDisabledProfiles)}
-              onChange={(checked) => void toggleProjectActive(profile, checked)}
-            />
-          ))}
-        </div>
-      </div>
       <ConfigSplitView>
         <ConfigSidebar>
           <ConfigSidebarList>
@@ -727,15 +678,14 @@ export function AgentsConfig({
                     <ConfigSidebarGroupLabel>{t(`agents.scope.${scope}`)}</ConfigSidebarGroupLabel>
                     {scopedProfiles.map((profile) => {
                       const overridden = isSubagentProfileOverridden(profile, profiles);
-                      const activeInProject = profile.enabled && profileActiveInProject(profile, projectDisabledProfiles);
                       return (
                         <ConfigSidebarItem
                           key={profileKey(profile)}
                           active={selectedKey === profileKey(profile) && !creating}
                           onClick={() => selectProfile(profile)}
                         >
-                          <ConfigStatusDot active={activeInProject} />
-                          <ConfigSidebarText className={`is-grow${activeInProject ? "" : " is-muted"}`}>{profile.displayName}</ConfigSidebarText>
+                          <ConfigStatusDot active={profile.enabled} />
+                          <ConfigSidebarText className={`is-grow${profile.enabled ? "" : " is-muted"}`}>{profile.displayName}</ConfigSidebarText>
                           {overridden && <span className="agents-overridden-label">{t("agents.overridden")}</span>}
                         </ConfigSidebarItem>
                       );

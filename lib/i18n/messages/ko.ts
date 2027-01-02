@@ -143,7 +143,7 @@ export const koLocale: LocalePlugin = {
     "agents.reloadSession": "세션 새로고침",
     "agents.maxConcurrent": "동시 실행 서브 에이전트 수",
     "agents.maxConcurrentDescription": "메인 세션 하나에서 동시에 실행할 수 있는 최대 서브 에이전트 수입니다.",
-    "agents.projectProfiles": "이 프로젝트에서 활성화",
+    "agents.projectSettings": "프로젝트 설정: {path}",
     "agents.reloading": "새로고침 중...",
     "agents.loading": "서브 에이전트 불러오는 중...",
     "agents.new": "새 서브 에이전트",

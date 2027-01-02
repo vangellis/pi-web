@@ -143,7 +143,7 @@ export const frLocale: LocalePlugin = {
     "agents.reloadSession": "Recharger la session",
     "agents.maxConcurrent": "Sub-agents simultanés",
     "agents.maxConcurrentDescription": "Nombre maximum de prompts exécutés en même temps par session parente.",
-    "agents.projectProfiles": "Actifs dans ce projet",
+    "agents.projectSettings": "Paramètres du projet : {path}",
     "agents.reloading": "Rechargement en cours...",
     "agents.loading": "Chargement des sub-agents...",
     "agents.new": "Nouveau sub-agent",

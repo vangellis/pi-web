@@ -13,7 +13,6 @@ const {
   extensionToolGranted,
   extensionToolOptions,
   pluginExtensionOptions,
-  profileActiveInProject,
   profileModelBase,
   toggleExtensionGrant,
   toggleExtensionTool,
@@ -140,16 +139,10 @@ test("editor draft keeps ext: tool selectors and named list selections for the p
 });
 
 
-test("project activation matches profile names case-insensitively", () => {
-  assert.equal(profileActiveInProject({ name: "coder" }, []), true);
-  assert.equal(profileActiveInProject({ name: "coder" }, ["tester"]), true);
-  assert.equal(profileActiveInProject({ name: "coder" }, [" CODER "]), false);
-  assert.equal(profileActiveInProject({ name: "Coder" }, ["coder"]), false);
-});
 
 
 
-test("the Settings project agent block is restored", () => {
-  assert.match(source, /agents\.projectProfiles/);
-  assert.match(source, /toggleProjectActive/);
+test("Settings names the project instead of the removed project activation block", () => {
+  assert.match(source, /agents\.projectSettings/);
+  assert.doesNotMatch(source, /agents\.projectProfiles|toggleProjectActive|projectDisabledProfiles/);
 });

@@ -143,7 +143,7 @@ export const zhCNLocale: LocalePlugin = {
     "agents.reloadSession": "重新加载会话",
     "agents.maxConcurrent": "并发子代理数",
     "agents.maxConcurrentDescription": "每个父会话同时运行的最大任务数。",
-    "agents.projectProfiles": "在此项目中启用",
+    "agents.projectSettings": "项目设置：{path}",
     "agents.reloading": "正在重新加载...",
     "agents.loading": "正在加载子代理...",
     "agents.new": "新建子代理",

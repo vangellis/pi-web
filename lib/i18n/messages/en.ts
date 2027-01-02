@@ -143,7 +143,7 @@ export const enMessages = {
   "agents.reloadSession": "Reload session",
   "agents.maxConcurrent": "Concurrent sub-agents",
   "agents.maxConcurrentDescription": "Maximum prompts running at once per parent session.",
-  "agents.projectProfiles": "Active in this project",
+  "agents.projectSettings": "Project settings: {path}",
   "agents.reloading": "Reloading...",
   "agents.loading": "Loading sub-agents...",
   "agents.new": "New sub-agent",
