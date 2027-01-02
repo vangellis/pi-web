@@ -75,11 +75,8 @@ test("a subagent the running poll lists has no Delete, whatever its listed statu
 });
 
 
-test("the Agents panel has the Agent settings gear and project profile checkboxes", () => {
+test("the Agents panel keeps only the Agent settings gear", () => {
   const html = render([]);
   assert.match(html, /aria-label="Agent settings"/);
-  assert.match(source, /\/api\/subagents\/profiles\?cwd=/);
-  assert.match(source, /projectEnabled/);
-  assert.match(source, /projectProfiles\?\.map/);
-  assert.match(source, /profileActiveInProject/);
+  assert.doesNotMatch(source, /projectProfiles|projectEnabled|\/api\/subagents\/profiles/);
 });

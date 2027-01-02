@@ -7,13 +7,9 @@ import { canDeleteFamilyMember, countRunningSubagents, sideChatTitle } from "@/l
 import { MAX_SESSION_STATS_IDS, type SessionUsageSummary } from "@/lib/session-stats";
 import { formatActiveDuration, formatCompactCount, formatCostShort } from "@/lib/session-stats-format";
 import type { SessionInfo, SubagentSessionStatus } from "@/lib/types";
-import type { SubagentProfilesResponse } from "@/lib/api-types";
-import type { SubagentProfile } from "@/lib/subagents";
-import { readJsonOrThrow } from "@/lib/fetch-json";
 import { DeleteConfirm } from "./SessionTree";
 import { TrashIcon } from "./SidebarIcons";
 import { errorMessage } from "@/lib/errors";
-import { effectiveSubagentProfiles, profileActiveInProject } from "./agents-config-helpers";
 
 interface Props {
   rootSession: SessionInfo;
@@ -444,49 +440,6 @@ export function AgentSessionPanel({ rootSession, subagents, selectedSessionId, r
   const [newSideChatError, setNewSideChatError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [projectProfiles, setProjectProfiles] = useState<SubagentProfile[] | null>(null);
-  const [projectDisabledProfiles, setProjectDisabledProfiles] = useState<string[]>([]);
-  const [projectProfilesError, setProjectProfilesError] = useState<string | null>(null);
-  const [projectProfileBusy, setProjectProfileBusy] = useState<string | null>(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setProjectProfiles(null);
-    setProjectProfilesError(null);
-    void (async () => {
-      try {
-        const response = await fetch(`/api/subagents/profiles?cwd=${encodeURIComponent(rootSession.cwd)}`, {
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        const data = await readJsonOrThrow<Partial<SubagentProfilesResponse>>(response);
-        if (controller.signal.aborted) return;
-        setProjectProfiles(effectiveSubagentProfiles(data.profiles ?? []));
-        setProjectDisabledProfiles(data.projectSettings?.disabledProfiles ?? []);
-      } catch (cause) {
-        if (!controller.signal.aborted) setProjectProfilesError(errorMessage(cause));
-      }
-    })();
-    return () => controller.abort();
-  }, [rootSession.cwd]);
-
-  const toggleProjectProfile = async (profile: SubagentProfile, enabled: boolean) => {
-    setProjectProfileBusy(profile.name.toLowerCase());
-    setProjectProfilesError(null);
-    try {
-      const response = await fetch("/api/subagents/profiles", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cwd: rootSession.cwd, name: profile.name, projectEnabled: enabled }),
-      });
-      const data = await readJsonOrThrow<Partial<SubagentProfilesResponse>>(response);
-      setProjectDisabledProfiles(data.projectSettings?.disabledProfiles ?? []);
-    } catch (cause) {
-      setProjectProfilesError(errorMessage(cause));
-    } finally {
-      setProjectProfileBusy(null);
-    }
-  };
   // A question whose row is gone or has started again (a resume) closes for good, so it does not
   // come back unasked when that run settles.
   if (confirmDeleteId) {
@@ -615,38 +568,6 @@ export function AgentSessionPanel({ rootSession, subagents, selectedSessionId, r
             )}
           </span>
         </div>
-        {(projectProfiles !== null || projectProfilesError) && (
-          <div role="group" aria-label={t("agentSwitcher.projectAgents")} style={{ borderBottom: "1px solid var(--border)" }}>
-            <div style={{ padding: "7px 12px 3px", color: "var(--text-dim)", fontSize: 11 }}>{t("agentSwitcher.projectAgents")}</div>
-            {projectProfilesError && (
-              <div role="alert" style={{ padding: "4px 12px 7px", color: "var(--danger)", fontSize: 11, overflowWrap: "anywhere" }}>{projectProfilesError}</div>
-            )}
-            {projectProfiles?.map((profile) => {
-              const active = profile.enabled && profileActiveInProject(profile, projectDisabledProfiles);
-              const disabled = !profile.enabled || projectProfileBusy !== null;
-              return (
-                <label
-                  key={profile.name.toLowerCase()}
-                  title={profile.description || profile.name}
-                  style={{
-                    display: "flex", alignItems: "center", gap: 8, padding: "5px 12px",
-                    color: disabled ? "var(--text-dim)" : "var(--text)", fontSize: 12,
-                    cursor: disabled ? "default" : "pointer",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={active}
-                    disabled={disabled}
-                    onChange={(event) => void toggleProjectProfile(profile, event.target.checked)}
-                    style={{ accentColor: "var(--accent)", margin: 0 }}
-                  />
-                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{profile.displayName}</span>
-                </label>
-              );
-            })}
-          </div>
-        )}
         {subagents.length > 8 && (
           <div style={{ padding: 8, borderBottom: "1px solid var(--border)" }}>
             <input
