@@ -723,15 +723,6 @@
   gap: 10px;
 }
 
-.agents-project-profile-options {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px 12px;
-  min-width: 0;
-}
-
 .agents-concurrency-control {
   display: flex;
   align-items: center;

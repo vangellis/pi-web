@@ -1,4 +1,5 @@
 import { isThinkingLevel } from "@/lib/thinking-levels";
+import { isSubagentProfileOverridden } from "@/lib/subagent-profile-precedence";
 import type { SubagentProfile } from "@/lib/subagents";
 import type { PluginsResponse } from "@/lib/api-types";
 
@@ -54,6 +55,13 @@ export function profileModelBase(reference: string, isListed: (reference: string
 
 export function profileKey(profile: Pick<SubagentProfile, "scope" | "name">): string {
   return `${profile.scope}:${profile.name}`;
+}
+
+/** One visible profile per name, in the scope that shadows the others, sorted by display name. */
+export function effectiveSubagentProfiles(profiles: readonly SubagentProfile[]): SubagentProfile[] {
+  return profiles
+    .filter((profile) => !isSubagentProfileOverridden(profile, profiles))
+    .sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
 
 /** Whether a profile is offered in this project's sub-agent tool description. */

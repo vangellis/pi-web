@@ -312,6 +312,7 @@ export function AppShell() {
   }, []);
   const [explorerRefreshKey, setExplorerRefreshKey] = useState(0);
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
+  const [settingsCwd, setSettingsCwd] = useState<string | null>(null);
   const [settingsModelsTarget, setSettingsModelsTarget] = useState<ModelsSettingsTarget | null>(null);
   // The plain Settings button opens a phone's Settings on its list of sections; shortcuts open theirs.
   const [settingsOpenAtHome, setSettingsOpenAtHome] = useState(false);
@@ -583,8 +584,19 @@ export function AppShell() {
   const openSettingsSection = useCallback((section: SettingsSection, modelsTarget?: ModelsSettingsTarget) => {
     if (isMobile) setMobileMinimapOpen(false);
     setSettingsOpenAtHome(false);
+    setSettingsCwd(null);
     setSettingsModelsTarget(section === "models" ? modelsTarget ?? null : null);
     setSettingsSection(section);
+  }, [isMobile]);
+
+  // The Agents panel's gear opens Settings › Agents for the project the family runs in.
+  const openProjectAgentSettings = useCallback((cwd: string) => {
+    if (isMobile) setMobileMinimapOpen(false);
+    setActiveTopPanel(null);
+    setSettingsOpenAtHome(false);
+    setSettingsCwd(cwd);
+    setSettingsModelsTarget(null);
+    setSettingsSection("agents");
   }, [isMobile]);
 
   const handleSidebarToggle = useCallback(() => {
@@ -3047,6 +3059,7 @@ export function AppShell() {
                   onToggleSubagentTab={handleToggleSubagentTab}
                   onNewSideChat={() => handleNewSideChat(activeSessionFamily.root.id)}
                   onDeleteSession={(sessionId) => handleDeleteFamilyMember(sessionId, activeSessionFamily.root)}
+                  onOpenAgentSettings={() => openProjectAgentSettings(activeSessionFamily.root.cwd)}
                 />
               )}
               {activeTopPanel === "system" && (
@@ -3606,7 +3619,7 @@ export function AppShell() {
     </div>
     {settingsSection && (
       <SettingsPanel
-        cwd={projectTrustCwd}
+        cwd={settingsCwd ?? projectTrustCwd}
         sessionId={selectedSession?.id ?? null}
         initialSection={settingsSection}
         modelsTarget={settingsModelsTarget}
@@ -3615,6 +3628,7 @@ export function AppShell() {
         onQuoteSelectionChange={handleQuoteSelectionChange}
         onClose={() => {
           setSettingsSection(null);
+          setSettingsCwd(null);
           setSettingsModelsTarget(null);
           setModelsRefreshKey((key) => key + 1);
         }}

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { registerHooks } from "node:module";
 import test from "node:test";
 import { createJiti } from "jiti";
@@ -19,6 +20,7 @@ const { AgentSessionPanel } = await jiti.import("./AgentSessionPanel.tsx");
 const React = await jiti.import("react");
 const { renderToStaticMarkup } = await jiti.import("react-dom/server");
 const { I18nProvider } = await jiti.import("@/hooks/useI18n");
+const source = await readFile(new URL("./AgentSessionPanel.tsx", import.meta.url), "utf8");
 
 function session(id, relation) {
   return {
@@ -49,6 +51,7 @@ function render(subagents, runningSessionIds = new Set()) {
       onToggleSubagentTab() {},
       onNewSideChat: async () => null,
       onDeleteSession: async () => null,
+      onOpenAgentSettings() {},
     }),
   ));
 }
@@ -69,4 +72,14 @@ test("a settled subagent's row has Delete; a running one's has none (#1893)", ()
 test("a subagent the running poll lists has no Delete, whatever its listed status", () => {
   const html = render([subagent("resumed", "completed")], new Set(["resumed"]));
   assert.doesNotMatch(html, /aria-label="Delete"/);
+});
+
+
+test("the Agents panel has the Agent settings gear and project profile checkboxes", () => {
+  const html = render([]);
+  assert.match(html, /aria-label="Agent settings"/);
+  assert.match(source, /\/api\/subagents\/profiles\?cwd=/);
+  assert.match(source, /projectEnabled/);
+  assert.match(source, /projectProfiles\?\.map/);
+  assert.match(source, /profileActiveInProject/);
 });

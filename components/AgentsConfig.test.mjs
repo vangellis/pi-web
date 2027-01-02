@@ -8,6 +8,7 @@ const source = await readFile(new URL("./AgentsConfig.tsx", import.meta.url), "u
 const jiti = createJiti(import.meta.url, { tsconfigPaths: true });
 const {
   editableProfile,
+  effectiveSubagentProfiles,
   extensionGranted,
   extensionSelectorName,
   extensionToolGranted,
@@ -145,4 +146,18 @@ test("project activation matches profile names case-insensitively", () => {
   assert.equal(profileActiveInProject({ name: "coder" }, ["tester"]), true);
   assert.equal(profileActiveInProject({ name: "coder" }, [" CODER "]), false);
   assert.equal(profileActiveInProject({ name: "Coder" }, ["coder"]), false);
+});
+
+
+test("effective project profiles keep one source per name and drop it from Settings", () => {
+  const profiles = [
+    { name: "coder", displayName: "Coder", scope: "global", enabled: true },
+    { name: "CODER", displayName: "Coder project", scope: "project", enabled: true },
+    { name: "explore", displayName: "Explore", scope: "builtin", enabled: true },
+  ];
+  assert.deepEqual(
+    effectiveSubagentProfiles(profiles).map((profile) => `${profile.name}:${profile.scope}`),
+    ["CODER:project", "explore:builtin"],
+  );
+  assert.doesNotMatch(source, /agents\.projectProfiles|projectDisabledProfiles|toggleProjectActive/);
 });

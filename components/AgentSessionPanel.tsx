@@ -7,9 +7,13 @@ import { canDeleteFamilyMember, countRunningSubagents, sideChatTitle } from "@/l
 import { MAX_SESSION_STATS_IDS, type SessionUsageSummary } from "@/lib/session-stats";
 import { formatActiveDuration, formatCompactCount, formatCostShort } from "@/lib/session-stats-format";
 import type { SessionInfo, SubagentSessionStatus } from "@/lib/types";
+import type { SubagentProfilesResponse } from "@/lib/api-types";
+import type { SubagentProfile } from "@/lib/subagents";
+import { readJsonOrThrow } from "@/lib/fetch-json";
 import { DeleteConfirm } from "./SessionTree";
 import { TrashIcon } from "./SidebarIcons";
 import { errorMessage } from "@/lib/errors";
+import { effectiveSubagentProfiles, profileActiveInProject } from "./agents-config-helpers";
 
 interface Props {
   rootSession: SessionInfo;
@@ -25,6 +29,8 @@ interface Props {
   onNewSideChat: () => Promise<string | null>;
   /** Deletes one side chat or settled subagent and its tab; answers the failure to show, or null. */
   onDeleteSession: (sessionId: string) => Promise<string | null>;
+  /** Opens Settings › Agents for this project. */
+  onOpenAgentSettings?: () => void;
 }
 
 const STATS_POLL_MS = 3000;
@@ -431,13 +437,56 @@ function RowSideButton({ title, pressed, danger, disabled, onClick, children }: 
   );
 }
 
-export function AgentSessionPanel({ rootSession, subagents, selectedSessionId, runningSessionIds, onSelectSession, openSubagentTabIds, onToggleSubagentTab, onNewSideChat, onDeleteSession }: Props) {
+export function AgentSessionPanel({ rootSession, subagents, selectedSessionId, runningSessionIds, onSelectSession, openSubagentTabIds, onToggleSubagentTab, onNewSideChat, onDeleteSession, onOpenAgentSettings }: Props) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [newSideChatPending, setNewSideChatPending] = useState(false);
   const [newSideChatError, setNewSideChatError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [projectProfiles, setProjectProfiles] = useState<SubagentProfile[] | null>(null);
+  const [projectDisabledProfiles, setProjectDisabledProfiles] = useState<string[]>([]);
+  const [projectProfilesError, setProjectProfilesError] = useState<string | null>(null);
+  const [projectProfileBusy, setProjectProfileBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setProjectProfiles(null);
+    setProjectProfilesError(null);
+    void (async () => {
+      try {
+        const response = await fetch(`/api/subagents/profiles?cwd=${encodeURIComponent(rootSession.cwd)}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const data = await readJsonOrThrow<Partial<SubagentProfilesResponse>>(response);
+        if (controller.signal.aborted) return;
+        setProjectProfiles(effectiveSubagentProfiles(data.profiles ?? []));
+        setProjectDisabledProfiles(data.projectSettings?.disabledProfiles ?? []);
+      } catch (cause) {
+        if (!controller.signal.aborted) setProjectProfilesError(errorMessage(cause));
+      }
+    })();
+    return () => controller.abort();
+  }, [rootSession.cwd]);
+
+  const toggleProjectProfile = async (profile: SubagentProfile, enabled: boolean) => {
+    setProjectProfileBusy(profile.name.toLowerCase());
+    setProjectProfilesError(null);
+    try {
+      const response = await fetch("/api/subagents/profiles", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cwd: rootSession.cwd, name: profile.name, projectEnabled: enabled }),
+      });
+      const data = await readJsonOrThrow<Partial<SubagentProfilesResponse>>(response);
+      setProjectDisabledProfiles(data.projectSettings?.disabledProfiles ?? []);
+    } catch (cause) {
+      setProjectProfilesError(errorMessage(cause));
+    } finally {
+      setProjectProfileBusy(null);
+    }
+  };
   // A question whose row is gone or has started again (a resume) closes for good, so it does not
   // come back unasked when that run settles.
   if (confirmDeleteId) {
@@ -545,8 +594,59 @@ export function AgentSessionPanel({ rootSession, subagents, selectedSessionId, r
                 {t("agentSwitcher.runningCount", { count: runningCount })}
               </span>
             )}
+            {onOpenAgentSettings && (
+              <button
+                type="button"
+                onClick={onOpenAgentSettings}
+                title={t("agentSwitcher.agentSettings")}
+                aria-label={t("agentSwitcher.agentSettings")}
+                style={{
+                  width: 26, height: 26, display: "grid", placeItems: "center", flexShrink: 0,
+                  background: "none", border: "none", borderRadius: 5, color: "var(--text-muted)", cursor: "pointer",
+                }}
+                onMouseEnter={(event) => { event.currentTarget.style.color = "var(--text)"; event.currentTarget.style.background = "var(--bg-hover)"; }}
+                onMouseLeave={(event) => { event.currentTarget.style.color = "var(--text-muted)"; event.currentTarget.style.background = "none"; }}
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                </svg>
+              </button>
+            )}
           </span>
         </div>
+        {(projectProfiles !== null || projectProfilesError) && (
+          <div role="group" aria-label={t("agentSwitcher.projectAgents")} style={{ borderBottom: "1px solid var(--border)" }}>
+            <div style={{ padding: "7px 12px 3px", color: "var(--text-dim)", fontSize: 11 }}>{t("agentSwitcher.projectAgents")}</div>
+            {projectProfilesError && (
+              <div role="alert" style={{ padding: "4px 12px 7px", color: "var(--danger)", fontSize: 11, overflowWrap: "anywhere" }}>{projectProfilesError}</div>
+            )}
+            {projectProfiles?.map((profile) => {
+              const active = profile.enabled && profileActiveInProject(profile, projectDisabledProfiles);
+              const disabled = !profile.enabled || projectProfileBusy !== null;
+              return (
+                <label
+                  key={profile.name.toLowerCase()}
+                  title={profile.description || profile.name}
+                  style={{
+                    display: "flex", alignItems: "center", gap: 8, padding: "5px 12px",
+                    color: disabled ? "var(--text-dim)" : "var(--text)", fontSize: 12,
+                    cursor: disabled ? "default" : "pointer",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={active}
+                    disabled={disabled}
+                    onChange={(event) => void toggleProjectProfile(profile, event.target.checked)}
+                    style={{ accentColor: "var(--accent)", margin: 0 }}
+                  />
+                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{profile.displayName}</span>
+                </label>
+              );
+            })}
+          </div>
+        )}
         {subagents.length > 8 && (
           <div style={{ padding: 8, borderBottom: "1px solid var(--border)" }}>
             <input
