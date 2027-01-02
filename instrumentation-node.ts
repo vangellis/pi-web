@@ -36,4 +36,14 @@ export function registerNodeInstrumentation(): void {
   // it (bin/browser-opener.js), and the routes reuse Node's cached module.
   // A failure is left for the routes' own import to report.
   import("@earendil-works/pi-coding-agent").catch(() => {});
+
+  // A subagent report recorded before the last stop still wakes its parent.
+  import("@/lib/rpc-manager")
+    .then(({ recoverPendingSubagentReports }) => recoverPendingSubagentReports())
+    .catch((error) => {
+      console.error(
+        "[pi-web] failed to recover pending subagent reports:",
+        error instanceof Error ? error.message : error,
+      );
+    });
 }

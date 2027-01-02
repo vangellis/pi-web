@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { writePrivateFileAtomicSync } from "./atomic-file";
+import { isExistingPathWithinRoots } from "./path-security";
 
 export interface SubagentSettings {
   builtInEnabled: boolean;
@@ -165,4 +166,93 @@ export function writeSubagentMaxConcurrent(
     maxConcurrent,
   }, null, 2));
   return readSubagentSettings(settingsPath);
+}
+
+export interface ProjectSubagentSettings {
+  /** Profile names hidden in this project; matched case-insensitively. */
+  disabledProfiles: string[];
+}
+
+type StoredProjectSubagentSettings = Record<string, unknown> & {
+  version?: unknown;
+  disabledProfiles?: unknown;
+};
+
+export function getProjectSubagentSettingsPath(cwd: string): string {
+  return join(resolve(cwd), ".pi", "agents", "settings.json");
+}
+
+function readDisabledProfiles(value: unknown): string[] {
+  return readDisabledBuiltIns(value);
+}
+
+function readStoredProjectSettings(settingsPath: string): StoredProjectSubagentSettings {
+  const parsed: unknown = JSON.parse(readFileSync(settingsPath, "utf8"));
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Invalid project subagent settings: expected an object");
+  }
+  return parsed as StoredProjectSubagentSettings;
+}
+
+/**
+ * Reads the project's sub-agents selection from `.pi/agents/settings.json`.
+ * Missing files mean no project overrides; a damaged file fails open for the
+ * profile list (readProjectSubagentSettings itself reports the error).
+ */
+export function readProjectSubagentSettings(cwd: string): ProjectSubagentSettings {
+  const settingsPath = getProjectSubagentSettingsPath(cwd);
+  if (!existsSync(settingsPath)) return { disabledProfiles: [] };
+  if (!isExistingPathWithinRoots(settingsPath, new Set([resolve(cwd)]))) {
+    throw new Error("Project subagent settings are outside the project root");
+  }
+  const stored = readStoredProjectSettings(settingsPath);
+  return { disabledProfiles: readDisabledProfiles(stored.disabledProfiles) };
+}
+
+export function disabledProjectSubagentProfiles(cwd: string): ReadonlySet<string> {
+  try {
+    return new Set(readProjectSubagentSettings(cwd).disabledProfiles.map((name) => name.toLowerCase()));
+  } catch {
+    return new Set();
+  }
+}
+
+export function writeProjectSubagentDisabled(
+  cwd: string,
+  name: string,
+  disabled: boolean,
+): ProjectSubagentSettings {
+  const trimmed = name.trim();
+  if (!trimmed) throw new Error("Sub-agent name is required");
+  const root = resolve(cwd);
+  const settingsPath = getProjectSubagentSettingsPath(cwd);
+  const dir = dirname(settingsPath);
+  // Refuse a symlinked project config directory before creating files under it.
+  let existingAncestor = dir;
+  while (!existsSync(existingAncestor)) {
+    const parent = dirname(existingAncestor);
+    if (parent === existingAncestor) throw new Error("Project subagent settings path is outside the project root");
+    existingAncestor = parent;
+  }
+  if (!isExistingPathWithinRoots(existingAncestor, new Set([root]))) {
+    throw new Error("Project subagent settings path is outside the project root");
+  }
+  if (existsSync(settingsPath) && !isExistingPathWithinRoots(settingsPath, new Set([root]))) {
+    throw new Error("Project subagent settings are outside the project root");
+  }
+  const stored = existsSync(settingsPath) ? readStoredProjectSettings(settingsPath) : {};
+  const current = readDisabledProfiles(stored.disabledProfiles);
+  const key = trimmed.toLowerCase();
+  const alreadyDisabled = current.some((entry) => entry.toLowerCase() === key);
+  if (disabled === alreadyDisabled) return { disabledProfiles: current };
+  const disabledProfiles = disabled
+    ? alreadyDisabled ? current : [...current, trimmed]
+    : current.filter((entry) => entry.toLowerCase() !== key);
+  mkdirSync(dir, { recursive: true });
+  writePrivateFileAtomicSync(settingsPath, JSON.stringify({
+    ...stored,
+    version: 1,
+    disabledProfiles,
+  }, null, 2));
+  return { disabledProfiles };
 }

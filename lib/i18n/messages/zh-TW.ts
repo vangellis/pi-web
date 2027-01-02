@@ -143,6 +143,7 @@ export const zhTWLocale: LocalePlugin = {
     "agents.reloadSession": "重新載入工作階段",
     "agents.maxConcurrent": "並行子代理數",
     "agents.maxConcurrentDescription": "每個父工作階段同時執行的最大任務數。",
+    "agents.projectProfiles": "在此專案中啟用",
     "agents.reloading": "正在重新載入...",
     "agents.loading": "正在載入子代理...",
     "agents.new": "新增子代理",

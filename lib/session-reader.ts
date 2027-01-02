@@ -17,7 +17,7 @@ import { skillExpansionToCommand } from "./slash-display";
 import { sessionReferencesAsMentions } from "./session-reference-block";
 import { MAX_TOOL_RESULT_IMAGE_BYTES, TOOL_RESULT_IMAGE_MIMES } from "./tool-result-images";
 import { resolveProject, type ProjectInfo } from "./worktree";
-import { readSubagentParentSessionId, readSubagentRun, SUBAGENT_META_TYPE, SUBAGENT_RESULT_TYPE, SUBAGENT_STATUS_TYPE } from "./subagents";
+import { readSubagentParentSessionId, readSubagentRun, SUBAGENT_META_TYPE, SUBAGENT_REPORT_TYPE, SUBAGENT_RESULT_TYPE, SUBAGENT_STATUS_TYPE } from "./subagents";
 import { readSideRelation } from "./side-session";
 import { checkSessionMembership, listSessionsIncremental, scanSessionFileInfo, type ScannedSessionInfo } from "./session-list-scanner";
 import { SESSION_ID_PATTERN } from "./session-ui-state-shared";
@@ -152,7 +152,7 @@ export function readLatestSessionEntryId(filePath: string | undefined): string |
  * line of the 256 KB tail was over a third of a cold list's ~400 ms on 1,195
  * subagent files. The type alone, whatever spaces another tool wrote before it.
  */
-const SUBAGENT_LIFECYCLE_MARKERS = [SUBAGENT_RESULT_TYPE, SUBAGENT_STATUS_TYPE].map((type) => JSON.stringify(type));
+const SUBAGENT_LIFECYCLE_MARKERS = [SUBAGENT_RESULT_TYPE, SUBAGENT_STATUS_TYPE, SUBAGENT_REPORT_TYPE].map((type) => JSON.stringify(type));
 
 function readSessionRelationEntries(filePath: string): SessionEntry[] {
   const prefixEntries = parseSessionEntries(
@@ -356,6 +356,26 @@ async function loadAllSessions(): Promise<SessionInfo[]> {
  */
 export async function listSessionSummaries(): Promise<SessionInfo[]> {
   return buildSessionList(await listSessionsIncremental({ deferDetails: true }));
+}
+
+/**
+ * Subagents whose settled report was never delivered or collected. Startup
+ * recovery hands these back to their parents; legacy results without the
+ * pending mark are not included.
+ */
+export async function listPendingSubagentReports(): Promise<Array<{ sessionId: string; parentSessionId: string }>> {
+  const scanned = await listSessionsIncremental();
+  const pathToId = new Map<string, string>();
+  for (const session of scanned) pathToId.set(sessionPathKey(session.path), session.id);
+  const pending: Array<{ sessionId: string; parentSessionId: string }> = [];
+  for (const session of scanned) {
+    if (!session.parentSessionPath) continue;
+    const { subagent } = resolveScannedSessionRelation(session, pathToId);
+    if (subagent?.notificationPending && subagent.completedAt) {
+      pending.push({ sessionId: session.id, parentSessionId: subagent.parentSessionId });
+    }
+  }
+  return pending;
 }
 
 export async function listAllSessions(options: { force?: boolean; allowStale?: boolean } = {}): Promise<SessionInfo[]> {

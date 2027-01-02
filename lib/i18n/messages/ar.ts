@@ -143,6 +143,7 @@ export const arLocale: LocalePlugin = {
     "agents.reloadSession": "إعادة تحميل الجلسة",
     "agents.maxConcurrent": "Agents فرعية متزامنة",
     "agents.maxConcurrentDescription": "الحد الأقصى للموجّهات التي تعمل في وقت واحد لكل جلسة أصل.",
+    "agents.projectProfiles": "نشط في هذا المشروع",
     "agents.reloading": "جارٍ إعادة التحميل...",
     "agents.loading": "جارٍ تحميل الـ Agents الفرعية...",
     "agents.new": "Agent فرعي جديد",

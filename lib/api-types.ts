@@ -2,8 +2,13 @@ import type { McpExposure, ResourceDiagnostic } from "@earendil-works/pi-coding-
 import type { McpImportNote } from "./mcp-import-core";
 import type { SubagentProfile } from "./subagents";
 
+export interface SubagentProjectSettings {
+  disabledProfiles: string[];
+}
+
 export interface SubagentProfilesResponse {
   profiles: SubagentProfile[];
+  projectSettings?: SubagentProjectSettings;
 }
 
 export interface SubagentSettingsResponse {

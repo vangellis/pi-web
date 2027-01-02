@@ -21,6 +21,7 @@ import {
   readSubagentRun,
   resolveSubagentProfile,
   SUBAGENT_META_TYPE,
+  SUBAGENT_REPORT_TYPE,
   SUBAGENT_STATUS_TYPE,
   SUBAGENT_RESULT_TYPE,
   selectSubagentExtensionTools,
@@ -95,6 +96,8 @@ export interface SubagentController {
   abort(sessionId: string): Promise<void>;
   /** A turn in a child's own chat ended: settles the run a restart cut off, if that is what the file holds. */
   settleDirectTurn(sessionId: string, aborted: boolean): void;
+  /** Deliver reports a previous process recorded but did not hand to their parents. */
+  recoverPendingReports(candidates: readonly { sessionId: string; parentSessionId: string }[]): Promise<void>;
 }
 
 type StoredSubagentExecution = {
@@ -128,6 +131,7 @@ declare global {
   var __piSubagentQueue: SubagentQueue<SubagentRunInfo> | undefined;
   var __piSubagentConsumedResults: Map<string, string> | undefined;
   var __piSubagentParentNotifications: Set<ParentNotification> | undefined;
+  var __piSubagentParentDeliveries: Map<string, Promise<void>> | undefined;
 }
 const SUBAGENT_CONTEXT_LIMIT = 50_000;
 const PARENT_IDLE_POLL_MS = 200;
@@ -383,7 +387,7 @@ function getSubagentQueue(): SubagentQueue<SubagentRunInfo> {
   return globalThis.__piSubagentQueue;
 }
 
-type SubagentRunIdentity = Pick<SubagentRunInfo, "sessionId" | "completedAt">;
+type SubagentRunIdentity = Pick<SubagentRunInfo, "sessionId" | "completedAt"> & Partial<Pick<SubagentRunInfo, "sessionPath">>;
 
 /**
  * Runs whose terminal result the parent already collected with `get_subagent_result`,
@@ -402,7 +406,7 @@ function getConsumedSubagentResults(): Map<string, string> {
   return globalThis.__piSubagentConsumedResults;
 }
 
-function markResultConsumed(run: SubagentRunIdentity): void {
+function markResultConsumedInMemory(run: SubagentRunIdentity): void {
   // A terminal run without `completedAt` (interrupted) never notifies, so there is nothing to drop.
   if (!run.completedAt) return;
   getConsumedSubagentResults().set(run.sessionId, run.completedAt);
@@ -429,8 +433,8 @@ function parentNotificationMessage(run: SubagentRunInfo) {
 
 /** The parent's copy of this run's notification: the details name the run, as the consumed mark does. */
 function isParentNotificationFor(message: unknown, run: SubagentRunIdentity): boolean {
-  const candidate = message as { role?: unknown; customType?: unknown; details?: { sessionId?: unknown; completedAt?: unknown } } | undefined;
-  return candidate?.role === "custom" && candidate.customType === PARENT_NOTIFICATION_TYPE
+  const candidate = message as { role?: unknown; type?: unknown; customType?: unknown; details?: { sessionId?: unknown; completedAt?: unknown } } | undefined;
+  return (candidate?.role === "custom" || candidate?.type === "custom_message") && candidate.customType === PARENT_NOTIFICATION_TYPE
     && candidate.details?.sessionId === run.sessionId && candidate.details.completedAt === run.completedAt;
 }
 
@@ -580,8 +584,14 @@ async function cleanupWorktree(
  * what the parent is told about it, live and read back alike (#1202): a checkout removed during
  * the run is gone though git's removal then failed, and a resumed run removes nothing.
  */
-function recordResult(sessionManager: SessionManager, run: SubagentRunInfo): SubagentRunInfo {
+function recordResult(
+  sessionManager: SessionManager,
+  run: SubagentRunInfo,
+  options: { notificationPending?: boolean } = {},
+): SubagentRunInfo {
   const recorded = run.worktreePath ? { ...run, worktreeExists: existsSync(run.worktreePath) } : run;
+  const notificationPending = options.notificationPending
+    ?? (recorded.runInBackground === true && recorded.status !== "interrupted");
   const entry: SubagentResultMetadata = {
     version: 1,
     status: recorded.status as SubagentResultMetadata["status"],
@@ -590,6 +600,7 @@ function recordResult(sessionManager: SessionManager, run: SubagentRunInfo): Sub
     ...(recorded.error ? { error: recorded.error } : {}),
     ...(recorded.worktreeCleanupError ? { worktreeCleanupError: recorded.worktreeCleanupError } : {}),
     ...(recorded.worktreeExists !== undefined ? { worktreeExists: recorded.worktreeExists } : {}),
+    ...(notificationPending ? { notificationPending: true } : {}),
   };
   sessionManager.appendCustomEntry(SUBAGENT_RESULT_TYPE, entry);
   return recorded;
@@ -608,6 +619,105 @@ function childModelRuntime(parent: HostSession): ModelRuntime {
 export function createSubagentController(
   dependencies: SubagentRuntimeDependencies,
 ): SubagentController {
+  const parentReopens = new Map<string, Promise<HostSession>>();
+
+  function reportManager(run: SubagentRunIdentity): SessionManager | undefined {
+    const wrapper = dependencies.getSession(run.sessionId);
+    if (wrapper?.isAlive() && wrapper.inner.sessionId === run.sessionId) return wrapper.inner.sessionManager;
+    if (!run.sessionPath || !existsSync(run.sessionPath)) return undefined;
+    try {
+      return SessionManager.open(run.sessionPath);
+    } catch {
+      return undefined;
+    }
+  }
+
+  function latestReportState(entries: readonly unknown[], completedAt: string | undefined): "pending" | "delivered" | "consumed" | undefined {
+    if (!completedAt) return undefined;
+    for (let i = entries.length - 1; i >= 0; i -= 1) {
+      const entry = entries[i] as { type?: unknown; customType?: unknown; data?: { completedAt?: unknown; state?: unknown } } | undefined;
+      if (entry?.type !== "custom" || entry.customType !== SUBAGENT_REPORT_TYPE) continue;
+      if (entry.data?.completedAt !== completedAt) continue;
+      if (entry.data?.state === "pending" || entry.data?.state === "delivered" || entry.data?.state === "consumed") {
+        return entry.data.state;
+      }
+    }
+    return undefined;
+  }
+
+  function resultNotificationPending(entries: readonly unknown[], completedAt: string | undefined): boolean {
+    if (!completedAt) return false;
+    for (let i = entries.length - 1; i >= 0; i -= 1) {
+      const entry = entries[i] as { type?: unknown; customType?: unknown; data?: { completedAt?: unknown; notificationPending?: unknown } } | undefined;
+      if (entry?.type !== "custom" || entry.customType !== SUBAGENT_RESULT_TYPE) continue;
+      if (entry.data?.completedAt !== completedAt) continue;
+      return entry.data?.notificationPending === true;
+    }
+    return false;
+  }
+
+  function persistReportState(run: SubagentRunIdentity, state: "pending" | "delivered" | "consumed"): void {
+    if (!run.completedAt) return;
+    const manager = reportManager(run);
+    if (!manager) return;
+    try {
+      const entries = manager.getEntries();
+      const current = latestReportState(entries, run.completedAt);
+      if (current === "delivered" || current === "consumed") return;
+      if (state === "pending" && (current === "pending" || resultNotificationPending(entries, run.completedAt))) return;
+      if ((state === "delivered" || state === "consumed")
+        && current !== "pending" && !resultNotificationPending(entries, run.completedAt)) return;
+      manager.appendCustomEntry(SUBAGENT_REPORT_TYPE, { version: 1, completedAt: run.completedAt, state });
+    } catch {
+      // The report still arrives live; persistence is only recovery after a restart.
+    }
+  }
+
+  function reportSettled(run: SubagentRunIdentity): boolean {
+    if (!run.completedAt) return false;
+    const manager = reportManager(run);
+    if (!manager) return false;
+    try {
+      const state = latestReportState(manager.getEntries(), run.completedAt);
+      return state === "delivered" || state === "consumed";
+    } catch {
+      return false;
+    }
+  }
+
+  async function ensureParentSession(run: SubagentRunInfo): Promise<HostSession> {
+    const current = dependencies.getSession(run.parentSessionId);
+    if (current?.isAlive()) return current;
+    const sessionFile = await dependencies.resolveSessionPath(run.parentSessionId);
+    if (!sessionFile) throw new Error(`Parent session not found: ${run.parentSessionId}`);
+    const opening = parentReopens.get(run.parentSessionId);
+    if (opening) return opening;
+    const promise = dependencies.reopenSession(run.parentSessionId, sessionFile).finally(() => {
+      parentReopens.delete(run.parentSessionId);
+    });
+    parentReopens.set(run.parentSessionId, promise);
+    return promise;
+  }
+
+  function parentHasReport(parent: HostSession, run: SubagentRunInfo): boolean {
+    try {
+      const entries = (parent.inner as unknown as { sessionManager?: { getEntries?: () => unknown } }).sessionManager?.getEntries?.();
+      return Array.isArray(entries) && entries.some((entry) => isParentNotificationFor(entry, run));
+    } catch {
+      return false;
+    }
+  }
+
+  function getActiveParentDeliveries(): Map<string, Promise<void>> {
+    globalThis.__piSubagentParentDeliveries ??= new Map();
+    return globalThis.__piSubagentParentDeliveries;
+  }
+
+  function markResultConsumed(run: SubagentRunIdentity): void {
+    markResultConsumedInMemory(run);
+    persistReportState(run, "consumed");
+  }
+
   /**
    * Queue a child's run and settle it: shared by `start` and `resume`, which differ only in how
    * they set the child up. Records the run (`getSubagentRuns()`) at once, ties a foreground run
@@ -682,11 +792,12 @@ export function createSubagentController(
         if (continuation) await continuation;
         const text = runResultText(manager, runStart);
         const stop = stored.abortRequested ? undefined : lastAssistantStop(manager);
-        const aborted = stored.abortRequested || stop?.aborted === true;
-        const errorMessage = aborted ? undefined : stop?.error ?? limiter?.error();
+        const aborted = stored.abortRequested || signal?.aborted || stop?.aborted === true;
+        const interrupted = !aborted && Boolean(session && !session.isAlive());
+        const errorMessage = aborted || interrupted ? undefined : stop?.error ?? limiter?.error();
         result = {
           ...initialRun,
-          status: aborted ? "aborted" : errorMessage ? "failed" : "completed",
+          status: aborted ? "aborted" : interrupted ? "interrupted" : errorMessage ? "failed" : "completed",
           completedAt: new Date().toISOString(),
           ...(text ? { result: text } : {}),
           ...(errorMessage ? { error: errorMessage } : {}),
@@ -694,12 +805,14 @@ export function createSubagentController(
       } catch (error) {
         const text = runResultText(manager, runStart);
         const aborted = stored.abortRequested || signal?.aborted;
+        const closedBeforeRun = error instanceof Error && error.message === CLOSED_BEFORE_RUN;
+        const interrupted = !aborted && !closedBeforeRun && Boolean(session && !session.isAlive());
         result = {
           ...initialRun,
-          status: aborted ? "aborted" : "failed",
+          status: aborted ? "aborted" : interrupted ? "interrupted" : "failed",
           completedAt: new Date().toISOString(),
           ...(text ? { result: text } : {}),
-          ...(!aborted ? { error: error instanceof Error ? error.message : String(error) } : {}),
+          ...(!aborted && !interrupted ? { error: error instanceof Error ? error.message : String(error) } : {}),
         };
       } finally {
         limiter?.restore();
@@ -1118,40 +1231,77 @@ export function createSubagentController(
   }
 
   async function notifyParent(run: SubagentRunInfo): Promise<void> {
-    const pending = { sessionId: run.sessionId, parentSessionId: run.parentSessionId, completedAt: run.completedAt, since: Date.now() };
-    const notifications = getParentNotifications();
-    notifications.add(pending);
+    if (run.status === "interrupted" || reportSettled(run)) return;
+    const key = `${run.sessionId}\0${run.completedAt ?? ""}`;
+    const deliveries = getActiveParentDeliveries();
+    const active = deliveries.get(key);
+    if (active) return active;
+    const delivery = (async () => {
+      persistReportState(run, "pending");
+      const pending = { sessionId: run.sessionId, parentSessionId: run.parentSessionId, completedAt: run.completedAt, since: Date.now() };
+      const notifications = getParentNotifications();
+      notifications.add(pending);
+      try {
+        await deliverParentNotification(run, () => notifications.delete(pending));
+      } finally {
+        notifications.delete(pending);
+      }
+    })();
+    deliveries.set(key, delivery);
     try {
-      await deliverParentNotification(run, () => notifications.delete(pending));
+      await delivery;
     } finally {
-      notifications.delete(pending);
+      if (deliveries.get(key) === delivery) deliveries.delete(key);
     }
   }
 
   async function deliverParentNotification(run: SubagentRunInfo, onTurnStarted: () => void): Promise<void> {
-    if (takeResultConsumed(run)) return;
-    let parent = dependencies.getSession(run.parentSessionId);
-    if (!parent?.isAlive()) {
-      const sessionFile = await dependencies.resolveSessionPath(run.parentSessionId);
-      if (!sessionFile) throw new Error(`Parent session not found: ${run.parentSessionId}`);
-      parent = await dependencies.reopenSession(run.parentSessionId, sessionFile);
+    if (takeResultConsumed(run)) {
+      persistReportState(run, "consumed");
+      return;
+    }
+    const parent = await ensureParentSession(run);
+    if (parentHasReport(parent, run)) {
+      persistReportState(run, "delivered");
+      return;
     }
     await parent.waitUntilReady();
+    if (parentHasReport(parent, run)) {
+      persistReportState(run, "delivered");
+      return;
+    }
     // A running parent takes the report into its current run (`steerIntoRun()`); one whose run
     // ends before the report got in is woken below once idle, as an idle parent is at once.
     while (parent.isAlive() && parent.isRunning()) {
       const outcome = await steerIntoRun(parent, run);
-      if (outcome === "consumed") return;
+      if (outcome === "consumed") {
+        persistReportState(run, "consumed");
+        return;
+      }
       // The parent's run stands for this result from here: its end must not see it as pending.
-      if (outcome === "delivered") return onTurnStarted();
+      if (outcome === "delivered") {
+        persistReportState(run, "delivered");
+        return onTurnStarted();
+      }
     }
-    if (takeResultConsumed(run)) return;
+    if (takeResultConsumed(run)) {
+      persistReportState(run, "consumed");
+      return;
+    }
+    if (parentHasReport(parent, run)) {
+      persistReportState(run, "delivered");
+      return;
+    }
     if (!parent.isAlive()) throw new Error(`Parent session is no longer available: ${run.parentSessionId}`);
     const delivery = parent.inner.sendCustomMessage(parentNotificationMessage(run), { deliverAs: "followUp", triggerTurn: true });
     // pi starts the turn before its first await, and resolves only once that turn settled. From
     // here the parent's own run stands for this result: its end must not see the result as pending.
-    if (parent.isRunning()) onTurnStarted();
+    if (parent.isRunning()) {
+      persistReportState(run, "delivered");
+      onTurnStarted();
+    }
     await delivery;
+    persistReportState(run, "delivered");
   }
 
   /**
@@ -1228,8 +1378,25 @@ export function createSubagentController(
       completedAt: new Date().toISOString(),
       ...(text ? { result: text } : {}),
       ...(stop?.error ? { error: stop.error } : {}),
-    });
+    }, { notificationPending: false });
     dependencies.invalidateSessionList();
+  }
+
+  async function recoverPendingReports(
+    candidates: readonly { sessionId: string; parentSessionId: string }[],
+  ): Promise<void> {
+    const runs: SubagentRunInfo[] = [];
+    for (const candidate of candidates) {
+      const run = await get(candidate.sessionId);
+      if (!run || run.parentSessionId !== candidate.parentSessionId || !run.completedAt || !run.notificationPending) continue;
+      runs.push(run);
+    }
+    await Promise.allSettled(runs.map((run) => notifyParent(run).catch((error) => {
+      console.error(
+        "[pi-web] failed to recover subagent completion:",
+        error instanceof Error ? error.message : error,
+      );
+    })));
   }
 
   return {
@@ -1238,5 +1405,6 @@ export function createSubagentController(
     steer,
     abort,
     settleDirectTurn,
+    recoverPendingReports,
   };
 }

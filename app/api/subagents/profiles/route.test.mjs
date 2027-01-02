@@ -18,6 +18,7 @@ const jiti = createJiti(import.meta.url, {
 const { GET, PUT, PATCH, DELETE } = await jiti.import("./route.ts");
 const { allowFileRoot } = await jiti.import("../../../../lib/file-access.ts");
 const { parseFrontmatter } = await jiti.import("../../../../lib/frontmatter.ts");
+const { listSubagentProfiles } = await jiti.import("../../../../lib/subagents.ts");
 
 after(async () => {
   if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
@@ -388,4 +389,50 @@ test("profiles route rejects missing paths, malformed profiles, and unsafe names
   response = await PATCH(jsonRequest("PATCH", { cwd, scope: "project", name: "api-test-agent" }));
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { error: "enabled required" });
+});
+
+
+test("profiles route toggles a profile for one project without editing its file", async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-web-subagent-project-toggle-"));
+  allowFileRoot(cwd);
+  t.after(async () => {
+    await DELETE(jsonRequest("DELETE", { cwd, scope: "global", name: "project-toggle-route-agent" }));
+    await rm(cwd, { recursive: true, force: true });
+  });
+  const put = await PUT(jsonRequest("PUT", {
+    cwd,
+    scope: "global",
+    profile: profile({ name: "project-toggle-route-agent", description: "Global file" }),
+  }));
+  assert.equal(put.status, 200);
+  const file = join(testAgentDir, "agents", "project-toggle-route-agent.md");
+  const original = await readFile(file, "utf8");
+
+  let response = await PATCH(jsonRequest("PATCH", {
+    cwd,
+    name: "project-toggle-route-agent",
+    projectEnabled: false,
+  }));
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).projectSettings, { disabledProfiles: ["project-toggle-route-agent"] });
+  assert.equal(await readFile(file, "utf8"), original);
+  assert.equal(JSON.parse(await readFile(join(cwd, ".pi", "agents", "settings.json"), "utf8")).version, 1);
+  assert.equal(listSubagentProfiles(cwd).find((item) => item.name === "project-toggle-route-agent").enabled, false);
+
+  response = await GET(new Request(`http://localhost/api/subagents/profiles?cwd=${encodeURIComponent(cwd)}`));
+  assert.deepEqual((await response.json()).projectSettings, { disabledProfiles: ["project-toggle-route-agent"] });
+
+  response = await PATCH(jsonRequest("PATCH", {
+    cwd,
+    name: "PROJECT-TOGGLE-ROUTE-AGENT",
+    projectEnabled: true,
+  }));
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).projectSettings, { disabledProfiles: [] });
+  assert.equal(listSubagentProfiles(cwd).find((item) => item.name === "project-toggle-route-agent").enabled, true);
+
+  response = await PATCH(jsonRequest("PATCH", { cwd, name: "project-toggle-route-agent", projectEnabled: "no" }));
+  assert.equal(response.status, 400);
+  response = await PATCH(jsonRequest("PATCH", { cwd, name: "missing-project-agent", projectEnabled: false }));
+  assert.equal(response.status, 404);
 });

@@ -56,6 +56,15 @@ export function profileKey(profile: Pick<SubagentProfile, "scope" | "name">): st
   return `${profile.scope}:${profile.name}`;
 }
 
+/** Whether a profile is offered in this project's sub-agent tool description. */
+export function profileActiveInProject(
+  profile: Pick<SubagentProfile, "name">,
+  disabledProfiles: readonly string[],
+): boolean {
+  const name = profile.name.trim().toLowerCase();
+  return !disabledProfiles.some((entry) => entry.trim().toLowerCase() === name);
+}
+
 // Extension pickers and the tools an extension registers, for the Agents panel.
 
 export interface ExtensionSourceInfo {

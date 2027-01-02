@@ -174,7 +174,7 @@ export interface SubagentExtensionRuntime {
   /** Stop's path: cancels a queued run, ends an MCP wait, or aborts the running turn. */
   abort(sessionId: string): Promise<void>;
   notifyParent(run: SubagentRunInfo): Promise<void>;
-  markResultConsumed(run: Pick<SubagentRunInfo, "sessionId" | "completedAt">): void;
+  markResultConsumed(run: Pick<SubagentRunInfo, "sessionId" | "completedAt"> & Partial<Pick<SubagentRunInfo, "sessionPath">>): void;
   /** How far a running run has come; undefined for a session that did not start it. */
   getProgress(sessionId: string, parentSessionId: string): SubagentProgress | undefined;
 }

@@ -13,6 +13,7 @@ const {
   extensionToolGranted,
   extensionToolOptions,
   pluginExtensionOptions,
+  profileActiveInProject,
   profileModelBase,
   toggleExtensionGrant,
   toggleExtensionTool,
@@ -136,4 +137,12 @@ test("editor draft keeps ext: tool selectors and named list selections for the p
   assert.deepEqual(Array.from(draft.extensionTools), ["ext:codegraph/query"]);
   assert.deepEqual(Array.from(draft.skills), []);
   assert.deepEqual(Array.from(draft.extensions), []);
+});
+
+
+test("project activation matches profile names case-insensitively", () => {
+  assert.equal(profileActiveInProject({ name: "coder" }, []), true);
+  assert.equal(profileActiveInProject({ name: "coder" }, ["tester"]), true);
+  assert.equal(profileActiveInProject({ name: "coder" }, [" CODER "]), false);
+  assert.equal(profileActiveInProject({ name: "Coder" }, ["coder"]), false);
 });

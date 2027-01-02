@@ -8,7 +8,7 @@ import { writePrivateFileAtomicSync } from "./atomic-file";
 import { isExistingPathWithinRoots } from "./path-security";
 import { getProjectTrustStatus } from "./project-trust";
 import { profileFileText } from "./subagent-frontmatter";
-import { disabledBuiltInSubagents } from "./subagent-settings";
+import { disabledBuiltInSubagents, disabledProjectSubagentProfiles } from "./subagent-settings";
 import { PRESET_READ_ONLY } from "./tool-presets";
 import type { SessionEntry, SubagentSessionStatus } from "./types";
 import { isThinkingLevel } from "./thinking-levels";
@@ -17,6 +17,7 @@ import { isRecord } from "./is-record";
 export const SUBAGENT_META_TYPE = "pi-web:subagent";
 export const SUBAGENT_STATUS_TYPE = "pi-web:subagent-status";
 export const SUBAGENT_RESULT_TYPE = "pi-web:subagent-result";
+export const SUBAGENT_REPORT_TYPE = "pi-web:subagent-report";
 export const SUBAGENT_CONTROL_TOOL_NAMES = ["Agent", "get_subagent_result", "steer_subagent", "stop_subagent"] as const;
 
 export type SubagentStatus = SubagentSessionStatus;
@@ -103,13 +104,23 @@ export interface SubagentSessionResources {
 
 export interface SubagentResultMetadata {
   version: 1;
-  status: Exclude<SubagentStatus, "starting" | "running" | "queued" | "interrupted">;
+  status: Exclude<SubagentStatus, "starting" | "running" | "queued">;
   completedAt: string;
   result?: string;
   error?: string;
   worktreeCleanupError?: string;
   /** Whether an isolated run's worktree path still existed when this entry was written (#1202). */
   worktreeExists?: boolean;
+  /** A background report the parent has not collected or received yet; cleared by a report-state entry. */
+  notificationPending?: boolean;
+}
+
+export type SubagentReportState = "pending" | "delivered" | "consumed";
+
+export interface SubagentReportStateMetadata {
+  version: 1;
+  completedAt: string;
+  state: SubagentReportState;
 }
 
 export interface SubagentStatusMetadata {
@@ -136,6 +147,8 @@ export interface SubagentRunInfo {
   worktreeCleanupError?: string;
   /** Set once the run's result is recorded, as `SubagentResultMetadata.worktreeExists`. */
   worktreeExists?: boolean;
+  /** A background report the parent has not received or collected yet. */
+  notificationPending?: boolean;
   /** Set on a run started by `resume`, which reuses the session ID of an earlier run. Not persisted. */
   resumed?: boolean;
 }
@@ -501,7 +514,10 @@ export function listSubagentProfiles(cwd: string): SubagentProfile[] {
     if (scope !== "global" && !projectTrusted) continue;
     for (const profile of readProfileDirectory(dir, scope, cwd)) byName.set(profile.name.toLowerCase(), profile);
   }
-  return [...byName.values()].sort((a, b) => a.displayName.localeCompare(b.displayName));
+  const projectDisabled = projectTrusted ? disabledProjectSubagentProfiles(cwd) : new Set<string>();
+  return [...byName.values()]
+    .map((profile) => projectDisabled.has(profile.name.toLowerCase()) ? { ...profile, enabled: false } : profile)
+    .sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
 
 export function resolveSubagentProfile(cwd: string, name: string): SubagentProfile | undefined {
@@ -1078,11 +1094,28 @@ export function readSubagentRun(entries: readonly SessionEntry[], sessionId: str
     ? lifecycleEntry
     : undefined;
   const statusData = statusEntry?.type === "custom" && isRecord(statusEntry.data) ? statusEntry.data : undefined;
-  const persistedStatus = result && (result.status === "completed" || result.status === "failed" || result.status === "aborted")
+  const persistedStatus = result && (result.status === "completed" || result.status === "failed" || result.status === "aborted" || result.status === "interrupted")
     ? result.status
     : statusData?.version === 1 && (statusData.status === "queued" || statusData.status === "running")
       ? statusData.status
       : "interrupted";
+  const reportStateEntry = result && typeof result.completedAt === "string"
+    ? [...entries].reverse().find((entry) => (
+      entry.type === "custom"
+      && entry.customType === SUBAGENT_REPORT_TYPE
+      && isRecord(entry.data)
+      && entry.data.completedAt === result.completedAt
+    ))
+    : undefined;
+  const reportState = reportStateEntry?.type === "custom" && isRecord(reportStateEntry.data)
+    ? reportStateEntry.data.state
+    : undefined;
+  const notificationPending = Boolean(
+    result
+    && reportState !== "delivered"
+    && reportState !== "consumed"
+    && (result.notificationPending === true || reportState === "pending"),
+  );
   return {
     sessionId,
     sessionPath,
@@ -1101,5 +1134,6 @@ export function readSubagentRun(entries: readonly SessionEntry[], sessionId: str
     ...(typeof data.worktreeBranch === "string" ? { worktreeBranch: data.worktreeBranch } : {}),
     ...(result && typeof result.worktreeCleanupError === "string" ? { worktreeCleanupError: result.worktreeCleanupError } : {}),
     ...(result && typeof result.worktreeExists === "boolean" ? { worktreeExists: result.worktreeExists } : {}),
+    ...(notificationPending ? { notificationPending: true } : {}),
   };
 }

@@ -143,6 +143,7 @@ export const ruLocale: LocalePlugin = {
     "agents.reloadSession": "Перезагрузить сеанс",
     "agents.maxConcurrent": "Одновременные субагенты",
     "agents.maxConcurrentDescription": "Максимум промптов, выполняемых одновременно в родительском сеансе.",
+    "agents.projectProfiles": "Активны в этом проекте",
     "agents.reloading": "Перезагрузка…",
     "agents.loading": "Загрузка субагентов…",
     "agents.new": "Новый субагент",

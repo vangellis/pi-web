@@ -13,7 +13,7 @@ import {
   preferUserPowerShellExtension,
   preferUserProjectCommandExtensions,
 } from "./project-command-env";
-import { cacheSessionPath, catalogFirstMessage, getLatestModelChange, invalidateSessionListCache, invalidateSessionManagerCache, invalidateSessionPathCache, readLatestSessionEntryId, resolveSessionPath, takeSessionManager } from "./session-reader";
+import { cacheSessionPath, catalogFirstMessage, getLatestModelChange, invalidateSessionListCache, invalidateSessionManagerCache, invalidateSessionPathCache, listPendingSubagentReports, readLatestSessionEntryId, resolveSessionPath, takeSessionManager } from "./session-reader";
 import { isBlankUserMessage } from "./message-display";
 import { sessionNotificationTitle } from "./session-fork-name";
 import { realPathOrResolved } from "./paths";
@@ -168,6 +168,13 @@ const SUBAGENT_CONTROLLER = createSubagentController({
   invalidateSessionList: invalidateSessionListCache,
   isBuiltInSubagentsEnabled,
 });
+
+/** Startup: deliver reports a previous process recorded but stopped before handing to their parents. */
+export async function recoverPendingSubagentReports(): Promise<void> {
+  const pending = await listPendingSubagentReports();
+  if (pending.length === 0) return;
+  await SUBAGENT_CONTROLLER.recoverPendingReports(pending);
+}
 
 export function getSubagentRun(sessionId: string) {
   return SUBAGENT_CONTROLLER.get(sessionId);

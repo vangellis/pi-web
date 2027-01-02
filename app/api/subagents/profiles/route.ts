@@ -8,7 +8,11 @@ import {
   type SubagentProfile,
   type SubagentWritableScope,
 } from "@/lib/subagents";
-import { writeDisabledBuiltInSubagent } from "@/lib/subagent-settings";
+import {
+  readProjectSubagentSettings,
+  writeDisabledBuiltInSubagent,
+  writeProjectSubagentDisabled,
+} from "@/lib/subagent-settings";
 import { errorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +38,13 @@ function validateToggleScope(scope: unknown): SubagentWritableScope | "builtin" 
 export async function GET(req: Request) {
   try {
     const cwd = await validateCwd(new URL(req.url).searchParams.get("cwd"));
-    return NextResponse.json({ profiles: listSubagentProfileSources(cwd) });
+    let projectSettings = { disabledProfiles: [] as string[] };
+    try {
+      projectSettings = readProjectSubagentSettings(cwd);
+    } catch {
+      // A damaged project settings file must not hide the profile list.
+    }
+    return NextResponse.json({ profiles: listSubagentProfileSources(cwd), projectSettings });
   } catch (error) {
     const message = errorMessage(error);
     return NextResponse.json({ error: message }, { status: message === "Access denied" ? 403 : 400 });
@@ -62,12 +72,29 @@ export async function PUT(req: Request) {
 
 export async function PATCH(req: Request) {
   try {
-    const body = await req.json() as { cwd?: unknown; scope?: unknown; name?: unknown; enabled?: unknown };
+    const body = await req.json() as {
+      cwd?: unknown;
+      scope?: unknown;
+      name?: unknown;
+      enabled?: unknown;
+      projectEnabled?: unknown;
+    };
     const cwd = await validateCwd(body.cwd);
-    const scope = validateToggleScope(body.scope);
     if (typeof body.name !== "string") return NextResponse.json({ error: "name required" }, { status: 400 });
-    if (typeof body.enabled !== "boolean") return NextResponse.json({ error: "enabled required" }, { status: 400 });
     const name = body.name;
+    if (body.projectEnabled !== undefined) {
+      if (typeof body.projectEnabled !== "boolean") {
+        return NextResponse.json({ error: "projectEnabled must be a boolean" }, { status: 400 });
+      }
+      const source = listSubagentProfileSources(cwd).find((profile) =>
+        profile.name.toLowerCase() === name.toLowerCase()
+      );
+      if (!source) return NextResponse.json({ error: "Agent profile not found" }, { status: 404 });
+      const projectSettings = writeProjectSubagentDisabled(cwd, source.name, !body.projectEnabled);
+      return NextResponse.json({ projectSettings });
+    }
+    const scope = validateToggleScope(body.scope);
+    if (typeof body.enabled !== "boolean") return NextResponse.json({ error: "enabled required" }, { status: 400 });
     const source = listSubagentProfileSources(cwd).find((profile) =>
       profile.scope === scope && profile.name.toLowerCase() === name.toLowerCase()
     );
